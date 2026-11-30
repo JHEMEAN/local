@@ -68,7 +68,7 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Hecho: app base completa (ver README). Cálculos verificados contra el Excel (`npm test`).
 - Esquema JSON de lectura PROVISIONAL (`server/claude.js`): ajustar con las fotos reales.
 - Electron no se probó en el entorno de desarrollo (sin binario); el servidor + interfaz sí (Playwright).
-- Instalador Windows: electron-builder (NSIS) armado por GitHub Actions al publicar una etiqueta v*. jscanify/OpenCV van copiados en `public/vendor` (no como dependencia: arrastraba canvas/jsdom).
+- Instalador Windows: electron-builder (NSIS) armado por GitHub Actions en cada push a main (Release v<version de package.json>). jscanify/OpenCV van copiados en `public/vendor` (no como dependencia: arrastraba canvas/jsdom).
 - `PF_SIMULAR_IA=archivo.json` simula la lectura sin llamar a la API.
 
 ## Pendiente por configurar

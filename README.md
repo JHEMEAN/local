@@ -37,12 +37,7 @@ La clave de la API de Claude se escribe en **Configuración** o en el archivo `.
 
 ## Instalador para Windows
 
-Cada vez que se publica una etiqueta de versión (`v0.1.0`, `v0.2.0`…), GitHub arma el instalador en una máquina con Windows y lo deja en **Releases**. El flujo está en `.github/workflows/instalador-windows.yml`.
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
+Cada vez que se sube algo a `main`, GitHub arma el instalador en una máquina con Windows y lo deja en **Releases**, con el nombre `v` más la versión de `package.json`. Para sacar una versión nueva, sube el número `version` en `package.json`. El flujo está en `.github/workflows/instalador-windows.yml`.
 
 Para instalar en el PC del local:
 

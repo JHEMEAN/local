@@ -1,11 +1,14 @@
 # Arma el instalador de Windows (.exe) en una máquina Windows de GitHub.
-# - Al publicar una etiqueta de versión (ej. v0.1.0) crea una "Release" con el instalador para descargar.
-# - También se puede lanzar a mano desde la pestaña Actions (queda como artefacto descargable).
+# - Cada vez que se sube algo a main, crea o actualiza la Release "v<versión de package.json>" con el instalador.
+#   Para sacar una versión nueva, sube el número "version" en package.json.
+# - También corre con etiquetas v* y se puede lanzar a mano desde la pestaña Actions.
 name: Instalador Windows
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
+    paths-ignore: ['**.md']
   workflow_dispatch:
 
 permissions:
@@ -28,6 +31,10 @@ jobs:
       - name: Pruebas de los cálculos
         run: npm test
 
+      - name: Leer versión
+        shell: bash
+        run: echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+
       - name: Armar instalador
         run: npx electron-builder --win nsis --x64 --publish never
 
@@ -39,11 +46,14 @@ jobs:
           if-no-files-found: error
 
       - name: Publicar en Releases
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
           files: dist/*.exe
-          name: Punto Fresco ${{ github.ref_name }}
+          overwrite_files: true
+          make_latest: true
+          name: Punto Fresco v${{ env.VERSION }}
           body: |
             Instalador de Punto Fresco para Windows (64 bits).
             Descarga `PuntoFresco-Instalador-*.exe`, ábrelo y sigue los pasos.
