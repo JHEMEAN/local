@@ -1,0 +1,68 @@
+{
+ "local_escrito": null,
+ "fecha_escrita": null,
+ "pollos_entregados": [],
+ "pollos_promedio": null,
+ "adicionales": [],
+ "sobro_ayer": null,
+ "recibido_otro_local": null,
+ "sobra_enteros": [
+  {
+   "precio": 23000,
+   "cantidad": 3,
+   "confianza": "alta"
+  },
+  {
+   "precio": 30000,
+   "cantidad": 1,
+   "confianza": "alta"
+  }
+ ],
+ "sobra_enteros_promedio_cantidad": null,
+ "sobra_partido": [
+  {
+   "nombre": "medios de pernil",
+   "precio": null,
+   "cantidad": 3,
+   "confianza": "alta"
+  },
+  {
+   "nombre": "pechugas",
+   "precio": null,
+   "cantidad": 3,
+   "confianza": "media"
+  }
+ ],
+ "pollos_partidos": null,
+ "pollos_partidos_a_lo_largo": null,
+ "llevado_otros": null,
+ "lleva_partido": null,
+ "lleva_enteros": null,
+ "fuera_caja": [
+  {
+   "concepto": "Nequi",
+   "valor": 225000,
+   "confianza": "media"
+  }
+ ],
+ "dinero_adicional": [
+  {
+   "concepto": "Abono Cliente",
+   "valor": 100000,
+   "confianza": "alta"
+  },
+  {
+   "concepto": "Abono",
+   "valor": 5000,
+   "confianza": "alta"
+  }
+ ],
+ "billetes": [],
+ "monedas": [],
+ "efectivo_contado": null,
+ "ventas_despues": [],
+ "costos": [],
+ "ventas_tienda": [],
+ "totales_escritos": [],
+ "observaciones": ""
+}

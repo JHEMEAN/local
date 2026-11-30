@@ -1,0 +1,130 @@
+{
+ "local_escrito": null,
+ "fecha_escrita": "11/29/2026",
+ "pollos_entregados": [
+  {
+   "precio": 25000,
+   "cantidad": 4,
+   "confianza": "alta"
+  },
+  {
+   "precio": 27000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 22000,
+   "cantidad": 2,
+   "confianza": "alta"
+  },
+  {
+   "precio": 23000,
+   "cantidad": 5,
+   "confianza": "baja"
+  },
+  {
+   "precio": 30000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 25000,
+   "cantidad": 4,
+   "confianza": "alta"
+  },
+  {
+   "precio": 24000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 28000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 22000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 26000,
+   "cantidad": 2,
+   "confianza": "alta"
+  },
+  {
+   "precio": 23000,
+   "cantidad": 5,
+   "confianza": "alta"
+  },
+  {
+   "precio": 23000,
+   "cantidad": 14,
+   "confianza": "baja"
+  },
+  {
+   "precio": 30000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 26000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 20000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 24000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 22000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 25000,
+   "cantidad": 1,
+   "confianza": "alta"
+  }
+ ],
+ "pollos_promedio": null,
+ "adicionales": [],
+ "sobro_ayer": null,
+ "recibido_otro_local": null,
+ "sobra_enteros": [],
+ "sobra_enteros_promedio_cantidad": null,
+ "sobra_partido": [],
+ "pollos_partidos": {
+  "valor": 4,
+  "confianza": "media"
+ },
+ "pollos_partidos_a_lo_largo": {
+  "valor": 1,
+  "confianza": "alta"
+ },
+ "llevado_otros": null,
+ "lleva_partido": null,
+ "lleva_enteros": null,
+ "fuera_caja": [
+  {
+   "concepto": "Fiado Cliente",
+   "valor": 67000,
+   "confianza": "alta"
+  }
+ ],
+ "dinero_adicional": [],
+ "billetes": [],
+ "monedas": [],
+ "efectivo_contado": null,
+ "ventas_despues": [],
+ "costos": [],
+ "ventas_tienda": [],
+ "totales_escritos": [],
+ "observaciones": "Hay dos listas de pollos separadas por una línea. Abajo: 'Corte 4p23 + 1p23'."
+}

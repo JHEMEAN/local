@@ -1,0 +1,304 @@
+{
+ "local_escrito": "Terminal - Mecato",
+ "fecha_escrita": "27 Nov 2023",
+ "pollos_entregados": [],
+ "pollos_promedio": null,
+ "adicionales": [],
+ "sobro_ayer": null,
+ "recibido_otro_local": null,
+ "sobra_enteros": [],
+ "sobra_enteros_promedio_cantidad": null,
+ "sobra_partido": [],
+ "pollos_partidos": null,
+ "pollos_partidos_a_lo_largo": null,
+ "llevado_otros": null,
+ "lleva_partido": null,
+ "lleva_enteros": null,
+ "fuera_caja": [],
+ "dinero_adicional": [],
+ "billetes": [],
+ "monedas": [],
+ "efectivo_contado": null,
+ "ventas_despues": [],
+ "costos": [],
+ "ventas_tienda": [
+  {
+   "producto": "Margarita",
+   "cantidad": 1,
+   "valor": 3000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Agua",
+   "cantidad": 1,
+   "valor": 1800,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Tumix",
+   "cantidad": 5,
+   "valor": 1500,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Manimoto",
+   "cantidad": 1,
+   "valor": 2000,
+   "confianza": "media"
+  },
+  {
+   "producto": "Bolsas",
+   "cantidad": 2,
+   "valor": 2000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Jalapeña",
+   "cantidad": 2,
+   "valor": 4000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Rulitos",
+   "cantidad": 1,
+   "valor": 2000,
+   "confianza": "media"
+  },
+  {
+   "producto": "Trident",
+   "cantidad": 3,
+   "valor": 1200,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Agua",
+   "cantidad": 1,
+   "valor": 2500,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Pony",
+   "cantidad": 1,
+   "valor": 2200,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Agua",
+   "cantidad": 1,
+   "valor": 1200,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Pasedol",
+   "cantidad": 2,
+   "valor": 1000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Jugo Hit",
+   "cantidad": 1,
+   "valor": 3200,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Trident",
+   "cantidad": 1,
+   "valor": 400,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Dinamita",
+   "cantidad": 1,
+   "valor": 3000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Coca-Cola",
+   "cantidad": 1,
+   "valor": 2200,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Cigarrillo",
+   "cantidad": 1,
+   "valor": 1000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Mariangel",
+   "cantidad": 1,
+   "valor": 2400,
+   "confianza": "media"
+  },
+  {
+   "producto": "Agua",
+   "cantidad": 1,
+   "valor": 2500,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Speed Max",
+   "cantidad": 1,
+   "valor": 2000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Agua",
+   "cantidad": 1,
+   "valor": 2500,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Trident",
+   "cantidad": 1,
+   "valor": 500,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Agua",
+   "cantidad": 1,
+   "valor": 1800,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Agua",
+   "cantidad": null,
+   "valor": 2500,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Tostipicanticos",
+   "cantidad": null,
+   "valor": 1600,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Trocipollo",
+   "cantidad": null,
+   "valor": 2000,
+   "confianza": "media"
+  },
+  {
+   "producto": "Agua",
+   "cantidad": null,
+   "valor": 1200,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Detodito",
+   "cantidad": null,
+   "valor": 3000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Doritos",
+   "cantidad": null,
+   "valor": 2800,
+   "confianza": "media"
+  },
+  {
+   "producto": "Pony",
+   "cantidad": null,
+   "valor": 3000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Glacial",
+   "cantidad": null,
+   "valor": 2000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Margarita",
+   "cantidad": null,
+   "valor": 3000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Trident",
+   "cantidad": null,
+   "valor": 1200,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Tumix",
+   "cantidad": null,
+   "valor": 600,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Acetaminofén",
+   "cantidad": null,
+   "valor": 600,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Muu",
+   "cantidad": null,
+   "valor": 800,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Coca-Cola",
+   "cantidad": null,
+   "valor": 2200,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Speed",
+   "cantidad": null,
+   "valor": 2500,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Agua",
+   "cantidad": null,
+   "valor": 1800,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Tostinacho",
+   "cantidad": null,
+   "valor": 5500,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Pasedol",
+   "cantidad": null,
+   "valor": 4000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "H2O",
+   "cantidad": null,
+   "valor": 3000,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Muu",
+   "cantidad": null,
+   "valor": 800,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Speed",
+   "cantidad": null,
+   "valor": 2500,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Natuchips",
+   "cantidad": null,
+   "valor": 2400,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Agua",
+   "cantidad": null,
+   "valor": 2500,
+   "confianza": "alta"
+  }
+ ],
+ "totales_escritos": [],
+ "observaciones": "Coca-cola 2200 tachada al inicio de la columna derecha (no se cuenta). 'Ya puse los 300 en caja de lo de ayer'. 'Base completa'. Columna Nequi vacía."
+}

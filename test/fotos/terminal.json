@@ -1,0 +1,76 @@
+{
+ "local_escrito": null,
+ "fecha_escrita": "27 Nov 2026",
+ "pollos_entregados": [
+  {
+   "precio": 24000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 23000,
+   "cantidad": 6,
+   "confianza": "alta"
+  },
+  {
+   "precio": 25000,
+   "cantidad": 1,
+   "confianza": "alta"
+  }
+ ],
+ "pollos_promedio": null,
+ "adicionales": [],
+ "sobro_ayer": null,
+ "recibido_otro_local": null,
+ "sobra_enteros": [
+  {
+   "precio": 24000,
+   "cantidad": 1,
+   "confianza": "alta"
+  },
+  {
+   "precio": 25000,
+   "cantidad": 1,
+   "confianza": "alta"
+  }
+ ],
+ "sobra_enteros_promedio_cantidad": null,
+ "sobra_partido": [
+  {
+   "nombre": "Alas",
+   "precio": null,
+   "cantidad": 5,
+   "confianza": "alta"
+  },
+  {
+   "nombre": "piernas",
+   "precio": null,
+   "cantidad": 5,
+   "confianza": "alta"
+  },
+  {
+   "nombre": "Menudencias",
+   "precio": null,
+   "cantidad": 5,
+   "confianza": "alta"
+  }
+ ],
+ "pollos_partidos": {
+  "valor": 5,
+  "confianza": "alta"
+ },
+ "pollos_partidos_a_lo_largo": null,
+ "llevado_otros": null,
+ "lleva_partido": null,
+ "lleva_enteros": null,
+ "fuera_caja": [],
+ "dinero_adicional": [],
+ "billetes": [],
+ "monedas": [],
+ "efectivo_contado": null,
+ "ventas_despues": [],
+ "costos": [],
+ "ventas_tienda": [],
+ "totales_escritos": [],
+ "observaciones": "Sección VENTA: 5 pechugas, 1 pollo 23. Base C marcada; Base IN ilegible."
+}

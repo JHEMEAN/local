@@ -35,7 +35,26 @@ function leerConfig() {
   const c = json(fila.valor, def);
   for (const k of Object.keys(def)) if (c[k] === undefined) c[k] = def[k];
   for (const l of c.locales) if (!c.precios[l.id]) c.precios[l.id] = def.precios[l.id] || { pollos: Plantillas.PRECIOS_POLLO.slice(), adicionales: [], partido: [], cobroPartido: 4000, costoPollo: null };
+  if ((c.version || 1) < 2) migrarConfigV2(c, def);
   return c;
+}
+
+// v2: el Mecato pasa a ser "tienda" (lista de ventas) y los productos traen alias de cómo se escriben en las hojas.
+function migrarConfigV2(c, def) {
+  for (const l of c.locales) if (l.id === 'mecato' && l.tipo === 'arqueo') l.tipo = 'tienda';
+  for (const [id, pr] of Object.entries(c.precios)) {
+    const base = def.precios[id];
+    if (!base) continue;
+    for (const lista of ['adicionales', 'partido']) {
+      for (const x of pr[lista] || []) {
+        if (x.alias) continue;
+        const igual = (base[lista] || []).find((y) => y.nombre === x.nombre);
+        x.alias = igual ? igual.alias.slice() : [];
+      }
+    }
+  }
+  c.version = 2;
+  guardarConfig(c);
 }
 function guardarConfig(c) {
   db.ejecutar("INSERT INTO config (clave, valor) VALUES ('config', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor", [JSON.stringify(c)]);
@@ -81,7 +100,13 @@ function aplicarAutos(datos, local, fecha, config) {
 
 function cargarCuenta(local, fecha, config) {
   const f = filaCuenta(local.id, fecha);
-  const datos = f ? json(f.datos) : Plantillas.cuentaVacia(config, local);
+  let datos = f ? json(f.datos) : Plantillas.cuentaVacia(config, local);
+  if (datos.tipo !== local.tipo) {
+    // El tipo del local cambió (ej. Mecato de "arqueo" a "tienda"): se conserva el arqueo y lo que coincida.
+    const nueva = Plantillas.cuentaVacia(config, local);
+    for (const k of Object.keys(nueva)) if (k !== 'tipo' && datos[k] !== undefined) nueva[k] = datos[k];
+    datos = nueva;
+  }
   const autos = aplicarAutos(datos, local, fecha, config);
   return { local: local.id, fecha, datos, guardada: !!f, actualizado: f ? f.actualizado : null, autos, pendientes: Calculos.pendientes(datos) };
 }

@@ -54,7 +54,7 @@ export async function mostrar(v, app) {
           el('tbody', cfg.locales.map((l) => el('tr',
             el('td', txt(l, 'nombre', 'Nombre del local')),
             el('td', el('select', { onchange: (e) => { l.tipo = e.target.value; marcar(); redibujar(); } },
-              [['principal', 'Principal (recibe de otros)'], ['satelite', 'Satélite (envía al principal)'], ['arqueo', 'Solo arqueo de caja']].map(([k, t]) => el('option', { value: k, selected: l.tipo === k }, t)))),
+              [['principal', 'Principal (recibe de otros)'], ['satelite', 'Satélite (envía al principal)'], ['tienda', 'Tienda (lista de ventas)'], ['arqueo', 'Solo arqueo de caja']].map(([k, t]) => el('option', { value: k, selected: l.tipo === k }, t)))),
             el('td', el('select', { onchange: (e) => { l.grupo = e.target.value; marcar(); } }, cfg.grupos.map((g) => el('option', { value: g.id, selected: l.grupo === g.id }, g.nombre)))),
             el('td', l.tipo === 'satelite' ? el('select', { onchange: (e) => { l.enviaA = e.target.value || null; marcar(); } },
               el('option', { value: '' }, 'Ninguno (pendiente)'), cfg.locales.filter((x) => x.tipo === 'principal').map((x) => el('option', { value: x.id, selected: l.enviaA === x.id }, x.nombre))) : el('span.ayuda', '—')),
@@ -75,7 +75,7 @@ export async function mostrar(v, app) {
       el('section.tarjeta',
         el('div.tarjeta-cab', el('h2', 'Precios por local'),
           el('select', { 'aria-label': 'Local', onchange: (e) => { localPrecios = e.target.value; redibujar(); } }, cfg.locales.map((l) => el('option', { value: l.id, selected: l.id === localPrecios }, l.nombre)))),
-        localSel && localSel.tipo === 'arqueo' ? el('p.ayuda', 'Este local solo lleva arqueo de caja (temporal, hasta la facturación electrónica).') : [
+        localSel && (localSel.tipo === 'arqueo' || localSel.tipo === 'tienda') ? el('p.ayuda', localSel.tipo === 'tienda' ? 'En la tienda cada venta se anota con su valor en la cuenta del día; no necesita lista de precios (temporal, hasta la facturación electrónica).' : 'Este local solo lleva arqueo de caja.') : [
           el('h3', 'Precios de pollo entero'),
           el('div.chips-edit', precios.pollos.map((p, i) => el('span.chip-edit',
             el('input.c.pesos', { type: 'text', inputmode: 'decimal', value: numero(p), 'aria-label': 'Precio de pollo', oninput: (e) => { const x = leerNumero(e.target.value); if (x) { precios.pollos[i] = x; marcar(); } } }),
@@ -125,14 +125,15 @@ export async function mostrar(v, app) {
 
   function tablaProductos(lista, conCompra) {
     return el('div.tabla-scroll', el('table.datos.editable',
-      el('thead', el('tr', el('th', 'Producto'), el('th', 'Precio venta'), conCompra ? el('th', 'Precio compra') : null, el('th', 'Especial'), el('th', ''))),
+      el('thead', el('tr', el('th', 'Producto'), el('th', 'Precio venta'), conCompra ? el('th', 'Precio compra') : null, el('th', { title: 'Otras formas en que lo escriben en las hojas, separadas por coma. Ayuda a la IA.' }, 'También lo escriben'), el('th', 'Especial'), el('th', ''))),
       el('tbody', lista.map((p, i) => el('tr' + (p.especial ? '.especial' : ''),
         el('td', txt(p, 'nombre', 'Nombre')),
         el('td', num(p, 'precio', { etiqueta: 'Precio de venta' })),
         conCompra ? el('td', num(p, 'compra', { etiqueta: 'Precio de compra', placeholder: 'Opcional' })) : null,
+        el('td', el('input.c.texto', { type: 'text', value: (p.alias || []).join(', '), placeholder: 'Ej: piernas', 'aria-label': 'Otras formas de escribirlo', oninput: (e) => { p.alias = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); marcar(); } })),
         el('td', el('label.check-chico', el('input', { type: 'checkbox', checked: !!p.especial, onchange: (e) => { p.especial = e.target.checked; marcar(); redibujar(); } }), icono('estrella'))),
         el('td', el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', onclick: () => { lista.splice(i, 1); marcar(); redibujar(); } }, icono('basura')))))),
-      el('tfoot', el('tr', el('td', { colspan: conCompra ? 5 : 4 }, el('button.btn.btn-texto', { type: 'button', onclick: () => { lista.push({ nombre: 'Nuevo producto', precio: 0, compra: null, especial: false }); marcar(); redibujar(); } }, icono('mas'), 'Agregar producto'))))));
+      el('tfoot', el('tr', el('td', { colspan: conCompra ? 6 : 5 }, el('button.btn.btn-texto', { type: 'button', onclick: () => { lista.push({ nombre: 'Nuevo producto', precio: 0, compra: null, especial: false, alias: [] }); marcar(); redibujar(); } }, icono('mas'), 'Agregar producto'))))));
   }
 
   dibujar();

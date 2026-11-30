@@ -112,7 +112,10 @@ export function icono(nombre, clase = '') {
 export function aviso(texto, tipo = 'info', opciones = {}) {
   let caja = $('#avisos');
   if (!caja) { caja = el('div#avisos'); document.body.append(caja); }
-  const a = el('div.aviso.' + tipo, { role: 'status' },
+  // Sin repetidos y como máximo 3 a la vez, para no tapar la pantalla.
+  for (const viejo of Array.from(caja.children)) if (viejo.dataset.texto === texto) viejo.remove();
+  while (caja.children.length >= 3) caja.firstElementChild.remove();
+  const a = el('div.aviso.' + tipo, { role: 'status', dataset: { texto } },
     icono(tipo === 'error' ? 'alerta' : tipo === 'ok' ? 'check' : tipo === 'ia' ? 'ia' : 'reloj'),
     el('span', texto),
     opciones.accion ? el('button.btn.btn-mini', { onclick: () => { opciones.accion.fn(); quitar(); } }, opciones.accion.texto) : null,

@@ -5,31 +5,32 @@ const Anthropic = require('@anthropic-ai/sdk');
 const MODELO = process.env.PF_MODELO || 'claude-sonnet-5-5';
 
 // Prompt de sistema FIJO (no incluir fechas ni datos variables aquí: así se aprovecha el prompt caching).
-const SISTEMA = `Eres un lector de hojas de cuentas escritas a mano de "Punto Fresco", una cadena de locales que vende pollo, piezas de pollo y pescado en Colombia.
-Tu única tarea es TRANSCRIBIR los datos que aparecen en la foto al JSON pedido. No calcules, no sumes, no corrijas ni completes datos que no estén escritos.
+const SISTEMA = `Eres un lector de hojas de cuentas escritas a mano de "Punto Fresco", una cadena de locales que vende pollo, piezas de pollo y pescado en Colombia, y que tiene una pequeña tienda ("mecato").
+Tu única tarea es TRANSCRIBIR los datos de la foto al JSON pedido. No calcules, no sumes, no corrijas ni completes datos que no estén escritos.
 
-Cómo son las hojas:
-- "Pollos entregados al local": filas de precio (20.000 a 35.000 COP) con la cantidad de pollos enteros recibidos a ese precio. A veces se anota un precio promedio y una cantidad total ("promedio").
-- "Adicionales" o lo "traído hoy": piezas y productos (para partir, menudencias, pechugas, alas, trucha, bagre, tilapia, cachama, cabezas...) con cantidad y a veces precio.
-- "Sobró ayer": valor en pesos de lo que quedó del día anterior.
-- "Sobra pollos enteros": pollos enteros que quedaron, por precio; o una cantidad con promedio.
-- "Sobra partido": piezas que quedaron (medios pernil de 9 o 10, cuartos, medios a lo largo, pechugas, alas, menudencias, bandejas, pescados...).
-- "Pollos partidos hoy": cantidad de pollos que se partieron (los partidos a lo largo cuentan 0,5; ej. 3,5).
-- "Lleva" / "llevado al local principal": valor en pesos de partido o enteros que este local manda a otro local.
-- "Efectivo llevado a otros locales": pollos u otros que salieron sin venderse.
-- "Dinero sacado de caja" o ventas que no están en caja: Nequi, fiados, otros (concepto y valor).
-- "Dinero adicional": abonos de fiados, adelantos y otros ingresos que no son ventas del día.
-- "Arqueo": cantidad de billetes por denominación (100.000, 50.000, 20.000, 10.000, 5.000, 2.000) y de monedas (1.000, 500, 200, 100), o un total de efectivo contado.
-- "Ventas después de contar": valores vendidos después del arqueo.
-- Compras o costos (ej. compra de pescado).
+Las hojas son talonarios o papeles sueltos ("cuenta de cobro", "remisión", hojas en blanco). Ignora el texto impreso del formulario (CLIENTE, DIRECCIÓN, VR. UNITARIO, TOTAL $, FABRIFOLDER, etc.): solo cuenta lo escrito a mano. Una misma cuenta puede venir en varias fotos; transcribe solo lo que se ve en esta.
+
+Cómo escriben:
+- "p" o "pollo" = pollo entero. "4p25" o "4 pollo 25$" = 4 pollos de 25.000. Un número de 2 cifras junto a un pollo es el precio en miles ("23" o "23$" -> 23000). "$" después de un número suele significar "mil".
+- Listas de pollos al inicio de la hoja = pollos entregados al local. Si hay varias listas o la misma fila repetida, transcribe CADA fila tal como está (no las sumes).
+- "Sobra", "sobró" = lo que quedó al final del día: pollos enteros (con su precio) y piezas o partido.
+- Piezas comunes: para partir, medios pernil de 9 o de 10 (también escriben "piernas" o "medios de pernil"), cuartos, medios a lo largo, pechugas, alas, menudencias, bandejas, trucha, bagre, tilapia, cachama, cabezas de pescado.
+- "Corte", "cortes" o "partidos" = pollos que se partieron hoy (ej. "Corte 5 de 23" -> 5). Si dice "corte a lo largo" o "a lo largo", va aparte en pollos_partidos_a_lo_largo (cuenta de pollos, sin multiplicar).
+- "Debe <nombre> <valor>" o "fiado" = venta fiada: va en fuera_caja con concepto "Fiado <nombre>".
+- "Nequi", "paga a Nequi" = pago por Nequi: va en fuera_caja con concepto "Nequi".
+- "Paga <valor> de ayer", "abono", "paga lo que debía" = dinero adicional (abono de fiado): va en dinero_adicional con concepto "Abono <nombre si aparece>".
+- "Base" = base de caja. No es venta: anótalo solo en observaciones.
+- Hoja del mecato (tienda): lista de productos vendidos con su valor; a veces con una cantidad delante (ej. "5 Tumix 1500" -> cantidad 5, valor 1500). El valor escrito es el TOTAL de la línea. Va en ventas_tienda.
+- Lo tachado o rayado NO cuenta. Si algo se sobrescribió, usa el valor final y baja la confianza.
 
 Reglas:
-- Números: escribe valores en pesos como número entero sin puntos (ej. "22.000" o "22 mil" -> 22000; "22" junto a un precio de pollo suele significar 22000). Cantidades pueden tener decimales (11,5 -> 11.5).
-- Si un dato no aparece en la hoja, usa null o una lista vacía. Nunca inventes.
-- confianza: "alta" si se lee claramente, "media" si hay alguna duda, "baja" si es casi ilegible o es una interpretación.
-- Si la hoja trae totales escritos a mano (venta total, debe haber, hay en efectivo, falta o sobra, total traído, total sobra), cópialos en totales_escritos tal como están, para compararlos después.
-- En nombres de productos usa el nombre más parecido de la lista de productos conocidos que se te da, si corresponde.
-- observaciones: texto breve con cualquier cosa importante (tachones, notas al margen, datos dudosos). Vacío si no hay nada.`;
+- Números: valores en pesos como número entero sin puntos ("67.000" -> 67000; "2.800" -> 2800). Cantidades pueden tener decimales (11,5 -> 11.5).
+- Nunca escribas valores negativos. Una deuda o un préstamo se escribe con su valor positivo y el concepto lo indica.
+- Si un dato no aparece, usa null o una lista vacía. Nunca inventes.
+- confianza: "alta" si se lee claramente, "media" si hay alguna duda, "baja" si es casi ilegible o es una interpretación tuya.
+- Si la hoja trae totales escritos (venta total, debe haber, hay en efectivo, falta o sobra, total traído, total sobra), cópialos en totales_escritos.
+- Para nombres de productos usa el nombre más parecido de la lista de productos conocidos que se te da, si corresponde.
+- observaciones: texto breve con lo importante que no cabe en otro campo (base de caja, notas al margen, tachones, datos dudosos). Vacío si no hay nada.`;
 
 const conf = { type: 'string', enum: ['alta', 'media', 'baja'] };
 const obj = (props) => ({ type: 'object', properties: props, required: Object.keys(props), additionalProperties: false });
@@ -53,6 +54,7 @@ const ESQUEMA = obj({
   sobra_enteros_promedio_cantidad: nulo(celda),
   sobra_partido: lista(filaProd),
   pollos_partidos: nulo(celda),
+  pollos_partidos_a_lo_largo: nulo(celda),
   llevado_otros: nulo(celda),
   lleva_partido: nulo(celda),
   lleva_enteros: nulo(celda),
@@ -63,6 +65,7 @@ const ESQUEMA = obj({
   efectivo_contado: nulo(celda),
   ventas_despues: lista(celda),
   costos: lista(concepto),
+  ventas_tienda: lista(obj({ producto: { type: 'string' }, cantidad: nulo({ type: 'number' }), valor: { type: 'number' }, confianza: conf })),
   totales_escritos: lista(obj({ concepto: { type: 'string', enum: ['venta_total', 'debe_haber', 'hay_efectivo', 'falta_sobra', 'total_traido', 'total_sobra', 'otro'] }, valor: { type: 'number' }, confianza: conf })),
   observaciones: { type: 'string' },
 });
@@ -77,13 +80,20 @@ function obtenerCliente() {
   return cliente;
 }
 
+const TIPOS = {
+  principal: 'local principal (recibe pollo de otros locales)',
+  satelite: 'local de pollo (le manda partido y pollos enteros al principal)',
+  tienda: 'tienda / mecato: la hoja es una lista de productos vendidos con su valor',
+  arqueo: 'solo conteo de caja',
+};
 function contextoLocal(local, precios) {
-  const nombres = (xs) => (xs || []).map((x) => `${x.nombre} (${x.precio})`).join(', ');
+  const nombres = (xs) => (xs || []).map((x) => `${x.nombre} (${x.precio})${(x.alias || []).length ? ` [también: ${x.alias.join(', ')}]` : ''}`).join(', ');
+  const conPollo = local && (local.tipo === 'principal' || local.tipo === 'satelite');
   return [
-    `Local de esta hoja: ${local ? local.nombre : 'desconocido (indícalo en local_escrito si aparece)'}.`,
-    precios ? `Precios de pollo entero habituales: ${(precios.pollos || []).join(', ')}.` : '',
-    precios ? `Productos conocidos que llegan: ${nombres(precios.adicionales)}.` : '',
-    precios ? `Piezas conocidas de sobra partido: ${nombres(precios.partido)}.` : '',
+    `Local de esta hoja: ${local ? `${local.nombre} — ${TIPOS[local.tipo] || local.tipo}` : 'desconocido (indícalo en local_escrito si aparece)'}.`,
+    precios && conPollo ? `Precios de pollo entero habituales: ${(precios.pollos || []).join(', ')}.` : '',
+    precios && conPollo ? `Productos conocidos que llegan: ${nombres(precios.adicionales)}.` : '',
+    precios && conPollo ? `Piezas conocidas de sobra partido: ${nombres(precios.partido)}.` : '',
     'Transcribe la hoja de la foto al JSON.',
   ].filter(Boolean).join('\n');
 }
@@ -94,9 +104,16 @@ function contextoLocal(local, precios) {
  */
 async function leerHoja(rutaImagen, local, precios) {
   // Modo de prueba: devuelve una lectura fija sin llamar a la API (PF_SIMULAR_IA=ruta/a/lectura.json).
+  // Si es una carpeta, se usan sus .json en orden, uno por foto.
   if (process.env.PF_SIMULAR_IA) {
     await new Promise((ok) => setTimeout(ok, 1500));
-    return { datos: JSON.parse(fs.readFileSync(process.env.PF_SIMULAR_IA, 'utf8')), uso: { simulado: true }, modelo: 'simulado' };
+    let ruta = process.env.PF_SIMULAR_IA;
+    if (fs.statSync(ruta).isDirectory()) {
+      const archivos = fs.readdirSync(ruta).filter((f) => f.endsWith('.json')).sort();
+      leerHoja.n = (leerHoja.n || 0) + 1;
+      ruta = require('path').join(ruta, archivos[(leerHoja.n - 1) % archivos.length]);
+    }
+    return { datos: JSON.parse(fs.readFileSync(ruta, 'utf8')), uso: { simulado: true }, modelo: 'simulado' };
   }
   const client = obtenerCliente();
   if (!client) { const e = new Error('Falta la clave de la API de Claude (ANTHROPIC_API_KEY en el archivo .env).'); e.codigo = 'sin_clave'; throw e; }

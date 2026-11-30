@@ -59,6 +59,7 @@ export async function mostrar(v, app) {
         el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Por local')), tablaLocales(a)),
         el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Por grupo')), tablaGrupos(a))),
       el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Productos'), el('span.ayuda', 'Adicionales que llegaron y lo que sobró partido')), tablaProductos(a)),
+      (a.productosTienda || []).length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Productos vendidos en la tienda'), el('span.ayuda', 'Mecato · según las líneas de la hoja')), tablaTienda(a)) : null,
       el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Detalle por día')), tablaDias(a, app)),
     ]));
 }
@@ -148,6 +149,12 @@ function tablaProductos(a) {
   if (!a.productos.length) return el('p.ayuda', 'No se registraron adicionales ni sobra partido en este período.');
   return tabla(['Producto', 'Llegó (cant.)', 'Valor llegó', 'Sobró (cant.)', 'Valor sobra'],
     a.productos.map((p) => [el('span', p.especial ? el('span.insignia', icono('estrella')) : null, p.nombre), numero(p.traido), pesos(p.valorTraido), numero(p.sobra), pesos(p.valorSobra)]));
+}
+function tablaTienda(a) {
+  const total = a.productosTienda.reduce((s, p) => s + p.valor, 0);
+  return tabla(['Producto', 'Cantidad', 'Valor', '% de la tienda'],
+    a.productosTienda.map((p) => [p.nombre, numero(p.cantidad), pesos(p.valor), (total ? ((p.valor / total) * 100).toLocaleString('es-CO', { maximumFractionDigits: 1 }) : 0) + '%']),
+    ['Total', '', pesos(total), '100%']);
 }
 function tablaDias(a, app) {
   const ids = a.porLocal.filter((l) => l.tipo !== 'arqueo' && l.dias > 0);

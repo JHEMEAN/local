@@ -37,8 +37,11 @@ export function crearEditor(o) {
     if (marcas[ruta]) inp.title = marcas[ruta] === 'baja' ? 'La IA no está segura de este dato: revísalo con la foto' : marcas[ruta] === 'media' ? 'Leído por la IA con algo de duda' : 'Leído por la IA';
     inp.addEventListener('input', () => {
       const valor = clase === 'texto' ? inp.value : leerNumero(inp.value);
-      inp.classList.toggle('invalido', Number.isNaN(valor));
-      if (Number.isNaN(valor)) return;
+      // No se permiten negativos, salvo en conceptos de deuda o préstamo.
+      const negativo = typeof valor === 'number' && valor < 0 && !(extra.permiteNegativo && extra.permiteNegativo());
+      inp.classList.toggle('invalido', Number.isNaN(valor) || negativo);
+      inp.title = negativo ? 'No se permiten valores negativos (solo en deudas o préstamos)' : (inp.title.startsWith('No se permiten') ? '' : inp.title);
+      if (Number.isNaN(valor) || negativo) return;
       ponerRuta(datos, ruta, valor);
       inp.classList.remove('conf-baja', 'conf-media');
       if (extra.alEscribir) extra.alEscribir(valor);
@@ -107,7 +110,7 @@ export function crearEditor(o) {
     return el('div.tabla.t-concepto',
       filas.map((f, i) => el('div.fila',
         casilla(`${base}.${i}.concepto`, 'texto', { etiqueta: 'Concepto', placeholder: 'Concepto' }),
-        casilla(`${base}.${i}.valor`, 'pesos', { etiqueta: `Valor de ${f.concepto}` }),
+        casilla(`${base}.${i}.valor`, 'pesos', { etiqueta: `Valor de ${f.concepto}`, permiteNegativo: () => window.Escaneo.esDeuda(f.concepto) }),
         el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', title: 'Quitar', onclick: () => { filas.splice(i, 1); redibujar(); cambio(); } }, icono('basura')))),
       el('button.btn.btn-texto', { type: 'button', onclick: () => { filas.push({ concepto: '', valor: null }); redibujar(`${base}.${filas.length - 1}.concepto`); } }, icono('mas'), textoAgregar));
   }
@@ -135,7 +138,25 @@ export function crearEditor(o) {
   function construir() {
     const partes = [];
     let k = 1;
-    if (tipo !== 'arqueo') {
+    if (tipo === 'tienda') {
+      const ventas = datos.ventas || (datos.ventas = []);
+      partes.push(seccion(k++, 'Ventas del día', 'Cada línea de la hoja: producto, cantidad (si la anotan) y valor total de la línea.', 'venta',
+        el('div.tabla.t-venta',
+          el('div.fila.cab', el('span', 'Producto'), el('span', 'Cant.'), el('span', 'Valor'), el('span')),
+          ventas.map((v, i) => el('div.fila',
+            casilla(`ventas.${i}.producto`, 'texto', { etiqueta: 'Producto', placeholder: 'Producto' }),
+            casilla(`ventas.${i}.cantidad`, 'cant', { etiqueta: `Cantidad de ${v.producto || 'producto'}` }),
+            casilla(`ventas.${i}.valor`, 'pesos', { etiqueta: `Valor de ${v.producto || 'producto'}` }),
+            el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', title: 'Quitar', onclick: () => { ventas.splice(i, 1); redibujar(); cambio(); } }, icono('basura')))),
+          el('button.btn.btn-texto', { type: 'button', onclick: () => { ventas.push({ producto: '', cantidad: null, valor: null }); redibujar(`ventas.${ventas.length - 1}.producto`); } }, icono('mas'), 'Agregar venta'))));
+      partes.push(seccion(k++, 'Ventas que no están en caja', 'Nequi, fiados y otros.', 'fueraCaja',
+        tablaConceptos('fueraCaja', datos.fueraCaja || (datos.fueraCaja = []), 'Agregar otro'),
+        el('div.sub-bloque',
+          el('h4', 'Dinero adicional que debe haber'),
+          el('p.ayuda', 'Abonos de fiados, plata de ayer que se puso en caja, etc.'),
+          tablaConceptos('adicionalCaja', datos.adicionalCaja || (datos.adicionalCaja = []), 'Agregar otro'))));
+    }
+    if (tipo === 'principal' || tipo === 'satelite') {
       const ent = datos.entregados;
       partes.push(seccion(k++, 'Pollos entregados al local', 'Cantidad de pollos enteros por precio.', 'totalPollos',
         tablaPrecios('entregados.filas', ent.filas, 'pollo entregado'),
@@ -274,6 +295,12 @@ export function crearEditor(o) {
         estadoCaja ? el('div.caja-estado.' + estadoCaja[0], estadoCaja[2], estadoCaja[1]) : null,
         r.tipo === 'arqueo' ? [
           linea('Billetes', pesos(r.arqueo.billetes)), linea('Monedas', pesos(r.arqueo.monedas)), linea('Ventas después de contar', pesos(r.arqueo.despues)),
+        ] : r.tipo === 'tienda' ? [
+          linea(`Ventas (${r.lineas} líneas)`, pesos(r.venta), 'fuerte'),
+          linea('− Ventas fuera de caja', pesos(r.fueraCaja)),
+          linea('+ Dinero adicional', pesos(r.adicionalCaja)),
+          linea('Debe haber en efectivo', pesos(r.debeHaber), 'fuerte'),
+          linea('Hay en efectivo', pesos(r.hayEfectivo), 'fuerte'),
         ] : [
           linea('Total traído hoy', pesos(r.totalTraido)),
           linea('+ Sobró ayer', pesos(r.sobroAyer)),
@@ -299,7 +326,8 @@ export function crearEditor(o) {
     const val = rev.validacion || [];
     return el('div.tarjeta.revision',
       el('div.rev-cab', icono('ia'), el('strong', 'Revisión del escaneo'), el('button.btn.btn-texto', { type: 'button', onclick: () => o.alDescartar && o.alDescartar() }, 'Descartar')),
-      el('a.rev-foto', { href: rev.imagen, target: '_blank', title: 'Abrir la foto en grande' }, el('img', { src: rev.imagen, alt: 'Foto de la hoja escaneada' })),
+      el('div.rev-fotos' + ((rev.imagenes || []).length > 1 ? '.varias' : ''), (rev.imagenes || []).map((src, i) => el('a.rev-foto', { href: src, target: '_blank', title: 'Abrir la foto en grande' }, el('img', { src, alt: `Foto ${i + 1} de la hoja escaneada` })))),
+      (rev.imagenes || []).length > 1 ? el('p.ayuda', `${rev.imagenes.length} fotos aplicadas a esta cuenta: sus valores se sumaron.`) : null,
       el('div.leyenda', el('span.muestra.ia'), 'Leído por la IA', el('span.muestra.conf-baja'), 'Revisar: dudoso'),
       val.length ? el('div.validacion', el('span.etq', 'Totales escritos en la hoja'),
         val.map((v) => el('div.linea.' + (v.cuadra ? 'ok' : 'mal'), el('span', icono(v.cuadra ? 'check' : 'alerta'), v.concepto), el('span.v', (v.concepto === "Falta o sobra" ? pesosSigno : pesos)(v.calculado) + (v.cuadra ? "" : ` · hoja: ${pesos(v.escrito)}`))))) : null,

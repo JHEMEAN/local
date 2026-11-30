@@ -155,6 +155,10 @@ hr { border: 0; border-top: 1px dashed var(--borde-2); margin: 8px 0; }
 .t-concepto .fila { grid-template-columns: minmax(140px, 1fr) 160px 32px; }
 .t-denom .fila { grid-template-columns: 90px 90px 1fr; }
 .t-simple .fila { grid-template-columns: 200px; }
+.t-venta .fila { grid-template-columns: minmax(160px, 1fr) 80px 130px 32px; }
+.rev-fotos { display: grid; gap: 8px; }
+.rev-fotos.varias { grid-template-columns: 1fr 1fr; }
+.rev-fotos.varias .rev-foto img { max-height: 260px; }
 .prod { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .prod .nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prod input { flex: 1; }

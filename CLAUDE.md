@@ -66,13 +66,20 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 
 ## Estado (v0.1)
 - Hecho: app base completa (ver README). Cálculos verificados contra el Excel (`npm test`).
-- Esquema JSON de lectura PROVISIONAL (`server/claude.js`): ajustar con las fotos reales.
+- v0.2: prompt y esquema ajustados con 4 fotos reales (transcritas en `test/fotos/*.json`, usadas en las pruebas). Aún sin probar contra la API real (falta clave).
+- Cómo escriben las hojas: "4p25" = 4 pollos de 25.000; "Corte" = pollos partidos ("a lo largo" = 0,5, lo suma el código); "Debe X" = fiado; "Paga X de ayer" = abono (dinero adicional); "piernas" = medios pernil de 10 (alias). Las hojas son talonarios/papeles sueltos; una cuenta puede venir en varias fotos.
+- Varias fotos del mismo local y día se SUMAN; una misma foto no se aplica dos veces (`datos.escaneos`).
+- Mecato es tipo "tienda": lista de ventas (producto, cantidad, valor total de la línea) + caja.
+- Local Principal normalmente se llena a mano (no hay foto).
+- No se aceptan valores negativos, salvo en conceptos de deuda o préstamo.
 - Electron no se probó en el entorno de desarrollo (sin binario); el servidor + interfaz sí (Playwright).
 - Instalador Windows: electron-builder (NSIS) armado por GitHub Actions en cada push a main (Release v<version de package.json>). jscanify/OpenCV van copiados en `public/vendor` (no como dependencia: arrastraba canvas/jsdom).
 - `PF_SIMULAR_IA=archivo.json` simula la lectura sin llamar a la API.
 
 ## Pendiente por configurar
-- [ ] Foto real de una hoja, para diseñar el esquema JSON del escaneo.
+- [x] Fotos reales de las hojas (Mercado, Terminal, Mecato).
+- [ ] Probar la lectura con la API real y medir el costo por foto.
+- [ ] Confirmar: segunda lista de pollos en la hoja del Mercado (¿segunda entrega?), sección "VENTA" en la hoja de Terminal, "Base C / Base IN", "pechugas" sin tamaño en sobra partido.
 - [ ] Traslado de Pollo Terminal al Principal (en el Excel no se suma; dejar configurable).
 - [ ] Orden exacto del guiado (casilla siguiente resaltada) por sección.
 - [ ] Mecato: definir cuando tenga facturación electrónica.

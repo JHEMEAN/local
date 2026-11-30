@@ -194,20 +194,36 @@ app.revisarEscaneo = async function revisarEscaneo(id) {
   }
   const cuenta = app.dia.cuentas[localId];
   if (!cuenta) return aviso('Ese local no está activo.', 'error');
-  const { cuenta: nueva, marcas, avisos, validacion } = window.Escaneo.aplicar(cuenta.datos, e.resultado);
-  cuenta.datos = nueva;
-  const prev = app.revision[localId];
+  // Un día puede tener varias fotos del mismo local: se aplican todas las que estén listas, en orden.
+  const otras = app.escaneos.filter((x) => x.id !== id && x.estado === 'listo' && !x.aplicado && x.local === localId && x.fecha === e.fecha);
+  const lote = [e];
+  for (const x of otras.sort((p, q) => p.id - q.id)) lote.push(await api('/escaneos/' + x.id));
+  lote.sort((p, q) => p.id - q.id);
+  const prev = app.revision[localId] || { ids: [], marcas: {}, avisos: [], imagenes: [], observaciones: [] };
+  let datos = cuenta.datos;
+  let ultima = null;
+  for (const x of lote) {
+    const r = window.Escaneo.aplicar(datos, x.resultado, { escaneoId: x.id });
+    datos = r.cuenta;
+    ultima = r;
+    if (r.repetido) { prev.avisos.push(`La foto #${x.id} ya estaba aplicada a esta cuenta; no se sumó otra vez.`); continue; }
+    prev.ids = [...new Set([...prev.ids, x.id])];
+    for (const [k, v] of Object.entries(r.marcas)) prev.marcas[k] = v;
+    prev.avisos.push(...r.avisos);
+    prev.imagenes.push(`/api/escaneos/${x.id}/imagen`);
+    if (x.resultado.observaciones) prev.observaciones.push(x.resultado.observaciones);
+  }
+  cuenta.datos = datos;
   app.revision[localId] = {
-    ids: [...new Set([...(prev ? prev.ids : []), id])],
-    marcas: { ...(prev ? prev.marcas : {}), ...marcas },
-    avisos, validacion,
-    observaciones: e.resultado.observaciones,
-    imagen: `/api/escaneos/${id}/imagen`,
+    ...prev,
+    avisos: [...new Set(prev.avisos)],
+    validacion: ultima ? ultima.validacion : [],
+    observaciones: prev.observaciones.join(' · '),
   };
   app.sucio.add(localId);
   app.local = localId;
   app.ir('cuentas');
-  aviso('Datos de la foto cargados. Revisa las casillas resaltadas y guarda.', 'ia', { duracion: 6000 });
+  aviso(lote.length > 1 ? `Se cargaron ${lote.length} fotos de ${app.nombreLocal(localId)} y se sumaron. Revisa las casillas resaltadas y guarda.` : 'Datos de la foto cargados. Revisa las casillas resaltadas y guarda.', 'ia', { duracion: 7000 });
 };
 
 function elegirLocal(sugerido) {

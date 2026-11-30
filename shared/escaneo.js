@@ -1,6 +1,13 @@
 /*
  * Punto Fresco — inserta lo que la IA leyó de la foto en las casillas de la cuenta.
  * Devuelve la cuenta nueva + las marcas por casilla (para resaltar lo llenado por la IA y lo dudoso).
+ *
+ * Reglas:
+ *  - Un día puede tener varias fotos por local: los valores de cada foto SE SUMAN a lo que ya hay.
+ *    (La misma foto no se puede aplicar dos veces: se lleva la lista de escaneos aplicados en la cuenta.)
+ *  - Filas repetidas dentro de la misma hoja (ej. "4p25" dos veces) también se suman.
+ *  - No se aceptan valores negativos, salvo en conceptos de deuda o préstamo.
+ *  - La IA no hace cuentas: los partidos "a lo largo" (0,5) los suma el código.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./calculos'));
@@ -10,131 +17,192 @@
 
   const normal = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
   const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  const esDeuda = (concepto) => /deuda|presta/.test(normal(concepto));
+  const PEOR = { alta: 0, media: 1, baja: 2 };
+  const peor = (a, b) => (PEOR[a] >= PEOR[b] ? a : b);
 
-  function buscarProducto(lista, nombre) {
+  /**
+   * Busca un producto por nombre o alias.
+   * @returns {{i:number, exacto:boolean}}  i = -1 si no hay coincidencia
+   */
+  function emparejar(lista, nombre) {
     const k = normal(nombre);
-    if (!k) return -1;
-    let i = lista.findIndex((x) => normal(x.nombre) === k);
-    if (i >= 0) return i;
+    if (!k) return { i: -1, exacto: false };
+    const nombres = (x) => [x.nombre, ...((x.alias) || [])].map(normal);
+    let i = lista.findIndex((x) => nombres(x).includes(k));
+    if (i >= 0) return { i, exacto: true };
     // Los números deben coincidir ("pernil de 9" ≠ "pernil de 10"; "largo 12" ≠ "largo de 11").
     const numeros = (s) => (s.match(/\d+/g) || []).join(',');
     const nk = numeros(k);
-    const candidatos = lista.map((x, j) => ({ j, nx: normal(x.nombre) })).filter((c) => numeros(c.nx) === nk);
+    const candidatos = [];
+    lista.forEach((x, j) => nombres(x).forEach((nx) => { if (numeros(nx) === nk) candidatos.push({ j, nx }); }));
     const c1 = candidatos.find((c) => c.nx.startsWith(k) || k.startsWith(c.nx));
-    if (c1) return c1.j;
-    const palabras = k.split(' ').filter((w) => w.length > 2 && !/^\d+$/.test(w) && w !== 'del');
+    if (c1) return { i: c1.j, exacto: false };
+    const raiz = (w) => w.replace(/(es|s)$/, '');
+    const palabras = k.split(' ').filter((w) => w.length > 2 && !/^\d+$/.test(w) && w !== 'del').map(raiz);
     let mejor = -1, puntos = 0;
     for (const c of candidatos) {
-      const p = palabras.filter((w) => c.nx.includes(w)).length;
+      const p = palabras.filter((w) => c.nx.split(' ').map(raiz).some((y) => y.startsWith(w) || w.startsWith(y))).length;
       if (p > puntos) { puntos = p; mejor = c.j; }
     }
-    return puntos >= Math.max(1, Math.ceil(palabras.length / 2)) ? mejor : -1;
+    return puntos >= Math.max(1, Math.ceil(palabras.length / 2)) ? { i: mejor, exacto: false } : { i: -1, exacto: false };
   }
+  const buscarProducto = (lista, nombre) => emparejar(lista, nombre).i;
 
   /**
    * @param {object} cuenta datos actuales de la cuenta (no se modifica)
    * @param {object} ex extracción de Claude (ver server/claude.js ESQUEMA)
-   * @returns {{cuenta, marcas: Object<string,string>, avisos: string[]}}
+   * @param {object} [opciones] { escaneoId }
+   * @returns {{cuenta, marcas: Object<string,string>, avisos: string[], validacion: Array, repetido: boolean}}
    */
-  function aplicar(cuenta, ex) {
+  function aplicar(cuenta, ex, opciones = {}) {
     const c = JSON.parse(JSON.stringify(cuenta));
     const marcas = {};
     const avisos = [];
-    const marcar = (ruta, confianza) => { marcas[ruta] = confianza || 'media'; };
+    c.escaneos = c.escaneos || [];
+    if (opciones.escaneoId != null && c.escaneos.includes(opciones.escaneoId)) {
+      return { cuenta: c, marcas, avisos: ['Esta foto ya se había aplicado a esta cuenta; no se sumó de nuevo.'], validacion: validar(c, ex), repetido: true };
+    }
+    if (opciones.escaneoId != null) c.escaneos.push(opciones.escaneoId);
 
-    const ponerFilasPrecio = (destino, filas, base) => {
+    const marcar = (ruta, confianza) => { marcas[ruta] = marcas[ruta] ? peor(marcas[ruta], confianza || 'media') : (confianza || 'media'); };
+    const positivo = (v, que) => {
+      const x = num(v);
+      if (x === null) return null;
+      if (x < 0) { avisos.push(`Se ignoró un valor negativo (${x}) en ${que}: revisa la foto.`); return null; }
+      return x;
+    };
+    const sumar = (obj, campo, valor) => { obj[campo] = (num(obj[campo]) || 0) + valor; };
+
+    const ponerFilasPrecio = (destino, filas, base, que) => {
       for (const f of filas || []) {
-        const precio = num(f.precio), cantidad = num(f.cantidad);
+        const precio = positivo(f.precio, que), cantidad = positivo(f.cantidad, que);
         if (precio === null || cantidad === null) continue;
         let i = destino.findIndex((x) => x.precio === precio);
         if (i < 0) { destino.push({ precio, cantidad: null }); i = destino.length - 1; marcar(`${base}.${i}.precio`, f.confianza); }
-        destino[i].cantidad = cantidad;
+        sumar(destino[i], 'cantidad', cantidad);
         marcar(`${base}.${i}.cantidad`, f.confianza);
       }
     };
-    const ponerProductos = (destino, filas, base) => {
+    const ponerProductos = (destino, filas, base, que) => {
       for (const f of filas || []) {
-        const cantidad = num(f.cantidad);
+        const cantidad = positivo(f.cantidad, que);
         if (cantidad === null) continue;
-        let i = buscarProducto(destino, f.nombre);
+        const precio = positivo(f.precio, que);
+        const m = emparejar(destino, f.nombre);
+        let i = m.i;
+        let conf = f.confianza;
         if (i < 0) {
-          destino.push({ nombre: f.nombre || 'Otro', precio: num(f.precio), compra: null, especial: false, cantidad: null, nuevo: true });
+          destino.push({ nombre: f.nombre || 'Otro', precio, compra: null, especial: false, alias: [], cantidad: null, nuevo: true });
           i = destino.length - 1;
-          marcar(`${base}.${i}.nombre`, f.confianza);
-          if (num(f.precio) === null) { marcar(`${base}.${i}.precio`, 'baja'); avisos.push(`"${f.nombre}" no tiene precio: escríbelo.`); }
+          marcar(`${base}.${i}.nombre`, 'media');
+          if (precio === null) { marcar(`${base}.${i}.precio`, 'baja'); avisos.push(`"${f.nombre}" no está en la lista de precios: escribe su precio.`); }
           else marcar(`${base}.${i}.precio`, f.confianza);
-        } else if (num(f.precio) !== null && num(f.precio) !== destino[i].precio) {
-          destino[i].precio = num(f.precio);
-          marcar(`${base}.${i}.precio`, f.confianza === 'alta' ? 'media' : f.confianza);
+        } else {
+          if (!m.exacto) { conf = peor(conf, 'media'); }
+          if (precio !== null && precio !== destino[i].precio) {
+            destino[i].precio = precio;
+            marcar(`${base}.${i}.precio`, peor(f.confianza, 'media'));
+          }
         }
-        destino[i].cantidad = cantidad;
-        marcar(`${base}.${i}.cantidad`, f.confianza);
+        sumar(destino[i], 'cantidad', cantidad);
+        marcar(`${base}.${i}.cantidad`, conf);
       }
     };
     const ponerConceptos = (destino, filas, base) => {
       for (const f of filas || []) {
-        const valor = num(f.valor);
+        const deuda = esDeuda(f.concepto);
+        const valor = deuda ? num(f.valor) : positivo(f.valor, f.concepto || 'caja');
         if (valor === null) continue;
-        // usa la primera casilla vacía con el mismo concepto, o la primera vacía, o agrega una
-        let i = destino.findIndex((x) => x.valor === null && normal(x.concepto) === normal(f.concepto));
+        // usa la primera casilla vacía con el mismo concepto, o una "Otros" vacía, o agrega una
+        const k = normal(f.concepto).split(' ')[0];
+        let i = destino.findIndex((x) => x.valor === null && k && normal(x.concepto).split(' ')[0] === k);
         if (i < 0) i = destino.findIndex((x) => x.valor === null && /^otro/.test(normal(x.concepto)));
         if (i < 0) { destino.push({ concepto: f.concepto || 'Otros', valor: null }); i = destino.length - 1; }
         if (f.concepto) destino[i].concepto = f.concepto;
         destino[i].valor = valor;
         marcar(`${base}.${i}.valor`, f.confianza);
+        marcar(`${base}.${i}.concepto`, f.confianza);
       }
     };
-    const ponerValor = (obj, campo, celda, ruta) => {
-      if (!celda || num(celda.valor) === null) return;
-      obj[campo] = celda.valor;
+    const ponerValor = (obj, campo, celda, ruta, que, acumular = true) => {
+      if (!celda) return;
+      const v = positivo(celda.valor, que);
+      if (v === null) return;
+      if (acumular) sumar(obj, campo, v); else obj[campo] = v;
       marcar(ruta, celda.confianza);
     };
 
-    if (c.tipo !== 'arqueo') {
-      ponerFilasPrecio(c.entregados.filas, ex.pollos_entregados, 'entregados.filas');
+    if (c.tipo === 'principal' || c.tipo === 'satelite') {
+      ponerFilasPrecio(c.entregados.filas, ex.pollos_entregados, 'entregados.filas', 'pollos entregados');
       if (ex.pollos_promedio && num(ex.pollos_promedio.cantidad) !== null) {
-        c.entregados.promedio = { precio: num(ex.pollos_promedio.precio), cantidad: ex.pollos_promedio.cantidad };
-        marcar('entregados.promedio.precio', ex.pollos_promedio.confianza);
-        marcar('entregados.promedio.cantidad', ex.pollos_promedio.confianza);
+        const pp = positivo(ex.pollos_promedio.precio, 'precio promedio');
+        const cp = positivo(ex.pollos_promedio.cantidad, 'pollos con promedio');
+        if (cp !== null) {
+          c.entregados.promedio = { precio: pp, cantidad: (num(c.entregados.promedio.cantidad) || 0) + cp };
+          marcar('entregados.promedio.precio', ex.pollos_promedio.confianza);
+          marcar('entregados.promedio.cantidad', ex.pollos_promedio.confianza);
+        }
       }
-      ponerProductos(c.adicionales, ex.adicionales, 'adicionales');
-      if (ex.sobro_ayer && num(ex.sobro_ayer.valor) !== null) { c.sobroAyer = { valor: ex.sobro_ayer.valor, manual: true }; marcar('sobroAyer.valor', ex.sobro_ayer.confianza); }
-      if (c.tipo === 'principal' && ex.recibido_otro_local && num(ex.recibido_otro_local.valor) !== null) { c.recibido = { valor: ex.recibido_otro_local.valor, manual: true }; marcar('recibido.valor', ex.recibido_otro_local.confianza); }
-      ponerFilasPrecio(c.sobraEnteros.filas, ex.sobra_enteros, 'sobraEnteros.filas');
-      ponerValor(c.sobraEnteros, 'promedioCantidad', ex.sobra_enteros_promedio_cantidad, 'sobraEnteros.promedioCantidad');
-      ponerProductos(c.sobraPartido, ex.sobra_partido, 'sobraPartido');
-      ponerValor(c.partidos, 'cantidad', ex.pollos_partidos, 'partidos.cantidad');
-      ponerValor(c, 'llevadoOtros', ex.llevado_otros, 'llevadoOtros');
+      ponerProductos(c.adicionales, ex.adicionales, 'adicionales', 'adicionales');
+      if (ex.sobro_ayer) { const v = positivo(ex.sobro_ayer.valor, 'sobró ayer'); if (v !== null) { c.sobroAyer = { valor: v, manual: true }; marcar('sobroAyer.valor', ex.sobro_ayer.confianza); } }
+      if (c.tipo === 'principal' && ex.recibido_otro_local) { const v = positivo(ex.recibido_otro_local.valor, 'recibido'); if (v !== null) { c.recibido = { valor: v, manual: true }; marcar('recibido.valor', ex.recibido_otro_local.confianza); } }
+      ponerFilasPrecio(c.sobraEnteros.filas, ex.sobra_enteros, 'sobraEnteros.filas', 'sobra de pollos');
+      ponerValor(c.sobraEnteros, 'promedioCantidad', ex.sobra_enteros_promedio_cantidad, 'sobraEnteros.promedioCantidad', 'sobra con promedio');
+      ponerProductos(c.sobraPartido, ex.sobra_partido, 'sobraPartido', 'sobra partido');
+      // Pollos partidos: normales cuentan 1, a lo largo cuentan 0,5 (lo calcula el código, no la IA).
+      const pn = ex.pollos_partidos ? positivo(ex.pollos_partidos.valor, 'pollos partidos') : null;
+      const pl = ex.pollos_partidos_a_lo_largo ? positivo(ex.pollos_partidos_a_lo_largo.valor, 'partidos a lo largo') : null;
+      if (pn !== null || pl !== null) {
+        sumar(c.partidos, 'cantidad', (pn || 0) + (pl || 0) * 0.5);
+        marcar('partidos.cantidad', peor((ex.pollos_partidos || {}).confianza || 'alta', (ex.pollos_partidos_a_lo_largo || {}).confianza || 'alta'));
+      }
+      ponerValor(c, 'llevadoOtros', ex.llevado_otros, 'llevadoOtros', 'llevado a otros locales');
       if (c.tipo === 'satelite') {
-        ponerValor(c.lleva, 'partido', ex.lleva_partido, 'lleva.partido');
-        ponerValor(c.lleva, 'enteros', ex.lleva_enteros, 'lleva.enteros');
+        ponerValor(c.lleva, 'partido', ex.lleva_partido, 'lleva.partido', 'lleva partido');
+        ponerValor(c.lleva, 'enteros', ex.lleva_enteros, 'lleva.enteros', 'lleva enteros');
       }
-      ponerConceptos(c.fueraCaja, ex.fuera_caja, 'fueraCaja');
-      ponerConceptos(c.adicionalCaja, ex.dinero_adicional, 'adicionalCaja');
     }
+    if (c.tipo === 'tienda') {
+      c.ventas = c.ventas || [];
+      for (const v of ex.ventas_tienda || []) {
+        const valor = positivo(v.valor, 'ventas del mecato');
+        if (valor === null) continue;
+        c.ventas.push({ producto: v.producto || 'Otro', cantidad: positivo(v.cantidad, 'ventas del mecato'), valor });
+        const i = c.ventas.length - 1;
+        marcar(`ventas.${i}.producto`, v.confianza);
+        marcar(`ventas.${i}.cantidad`, v.confianza);
+        marcar(`ventas.${i}.valor`, v.confianza);
+      }
+    }
+    if (c.fueraCaja) ponerConceptos(c.fueraCaja, ex.fuera_caja, 'fueraCaja');
+    if (c.adicionalCaja) ponerConceptos(c.adicionalCaja, ex.dinero_adicional, 'adicionalCaja');
+    c.costos = c.costos || [];
     ponerConceptos(c.costos, ex.costos, 'costos');
 
     const a = c.arqueo;
     const ponerDenom = (destino, filas, base) => {
       for (const f of filas || []) {
         const i = destino.findIndex((x) => x.denominacion === num(f.denominacion));
-        if (i < 0 || num(f.cantidad) === null) continue;
-        destino[i].cantidad = f.cantidad;
+        const cant = positivo(f.cantidad, 'arqueo');
+        if (i < 0 || cant === null) continue;
+        destino[i].cantidad = cant; // el arqueo es un conteo único: se reemplaza, no se suma
         marcar(`${base}.${i}.cantidad`, f.confianza);
       }
     };
     ponerDenom(a.billetes, ex.billetes, 'arqueo.billetes');
     ponerDenom(a.monedas, ex.monedas, 'arqueo.monedas');
-    if (!(ex.billetes || []).length && !(ex.monedas || []).length) ponerValor(a, 'totalDirecto', ex.efectivo_contado, 'arqueo.totalDirecto');
+    if (!(ex.billetes || []).length && !(ex.monedas || []).length) ponerValor(a, 'totalDirecto', ex.efectivo_contado, 'arqueo.totalDirecto', 'efectivo contado', false);
     (ex.ventas_despues || []).forEach((v) => {
-      if (num(v.valor) === null) return;
-      let i = a.ventasDespues.findIndex((x) => x.valor === null);
+      const x = positivo(v.valor, 'ventas después de contar');
+      if (x === null) return;
+      let i = a.ventasDespues.findIndex((y) => y.valor === null);
       if (i < 0) { a.ventasDespues.push({ valor: null }); i = a.ventasDespues.length - 1; }
-      a.ventasDespues[i].valor = v.valor;
+      a.ventasDespues[i].valor = x;
       marcar(`arqueo.ventasDespues.${i}.valor`, v.confianza);
     });
 
-    return { cuenta: c, marcas, avisos, validacion: validar(c, ex) };
+    return { cuenta: c, marcas, avisos, validacion: validar(c, ex), repetido: false };
   }
 
   /** Validación cruzada: compara los totales escritos en la hoja contra los calculados. */
@@ -142,7 +210,7 @@
     const r = Calculos.calcular(cuenta);
     if (!r) return [];
     const mapa = { venta_total: ['Venta total', r.venta], debe_haber: ['Debe haber en efectivo', r.debeHaber], hay_efectivo: ['Hay en efectivo', r.hayEfectivo], falta_sobra: ['Falta o sobra', r.faltaSobra], total_traido: ['Total traído hoy', r.totalTraido], total_sobra: ['Total sobra hoy', r.sobraTotal] };
-    return (ex.totales_escritos || []).filter((t) => mapa[t.concepto] && num(t.valor) !== null && mapa[t.concepto][1] !== null).map((t) => {
+    return (ex.totales_escritos || []).filter((t) => mapa[t.concepto] && num(t.valor) !== null && typeof mapa[t.concepto][1] === 'number').map((t) => {
       const [nombre, calculado] = mapa[t.concepto];
       // "falta 30.000" suele escribirse sin signo: en falta/sobra se compara el valor absoluto
       const cuadra = t.concepto === 'falta_sobra' ? Math.abs(Math.abs(t.valor) - Math.abs(calculado)) < 1 : Math.abs(t.valor - calculado) < 1;
@@ -150,5 +218,5 @@
     });
   }
 
-  return { aplicar, validar, buscarProducto, normal };
+  return { aplicar, validar, buscarProducto, emparejar, normal, esDeuda };
 });

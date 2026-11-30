@@ -127,3 +127,55 @@ test('Escaneo: busca productos respetando los números y valida totales', () => 
   assert.strictEqual(marcas['sobraEnteros.filas.3.cantidad'], 'baja');
   assert.ok(validacion.every((v) => v.cuadra));
 });
+
+// ---------- Fotos reales (transcritas a mano en test/fotos) ----------
+const E2 = require('../shared/escaneo');
+const foto = (n) => require('./fotos/' + n + '.json');
+
+test('Foto Pollo Terminal: coincide con la hoja del Excel (venta 83.000)', () => {
+  const { cuenta, marcas } = E2.aplicar(P.cuentaVacia(config, local('terminal')), foto('terminal'), { escaneoId: 1 });
+  const r = C.calcular(cuenta);
+  assert.strictEqual(r.totalPollos, 187000);
+  assert.strictEqual(prod(cuenta.sobraPartido, 'Medios pernil de 10').cantidad, 5); // "piernas"
+  assert.strictEqual(r.sobraTotal, 124000);
+  assert.strictEqual(r.venta, 83000);
+  assert.ok(marcas['sobraPartido.1.cantidad']); // marcado como leído por la IA
+});
+
+test('Foto Mecato: suma las ventas línea por línea (sin la Coca-Cola tachada)', () => {
+  const ex = foto('mecato');
+  const { cuenta } = E2.aplicar(P.cuentaVacia(config, local('mecato')), ex, { escaneoId: 2 });
+  const r = C.calcular(cuenta);
+  assert.strictEqual(r.tipo, 'tienda');
+  assert.strictEqual(cuenta.ventas.length, ex.ventas_tienda.length);
+  assert.strictEqual(r.venta, ex.ventas_tienda.reduce((s, v) => s + v.valor, 0));
+});
+
+test('Mercado en dos fotos: se suman, los cortes a lo largo cuentan 0,5 y no se aplica dos veces', () => {
+  let c = P.cuentaVacia(config, local('mercado'));
+  c = E2.aplicar(c, foto('mercado-1'), { escaneoId: 3 }).cuenta;
+  const r2 = E2.aplicar(c, foto('mercado-2'), { escaneoId: 4 });
+  c = r2.cuenta;
+  assert.strictEqual(fila(c.entregados.filas, 25000).cantidad, 9); // 4 + 4 + 1 en dos listas
+  assert.strictEqual(fila(c.entregados.filas, 23000).cantidad, 24); // 5 + 5 + 14
+  assert.strictEqual(c.partidos.cantidad, 4.5);
+  assert.strictEqual(fila(c.sobraEnteros.filas, 23000).cantidad, 3);
+  assert.strictEqual(prod(c.sobraPartido, 'Medios pernil de 10').cantidad, 3);
+  assert.strictEqual(prod(c.sobraPartido, 'Pechugas de 11').cantidad, 3);
+  assert.strictEqual(r2.marcas['sobraPartido.6.cantidad'], 'media'); // "pechugas" sin tamaño: dudoso
+  const r = C.calcular(c);
+  assert.strictEqual(r.fueraCaja, 67000 + 225000);
+  assert.strictEqual(r.adicionalCaja, 105000);
+  const otra = E2.aplicar(c, foto('mercado-2'), { escaneoId: 4 });
+  assert.ok(otra.repetido);
+  assert.strictEqual(fila(otra.cuenta.sobraEnteros.filas, 23000).cantidad, 3);
+});
+
+test('No se aceptan valores negativos, salvo deudas o préstamos', () => {
+  const ex = { pollos_entregados: [{ precio: 23000, cantidad: -2, confianza: 'alta' }], fuera_caja: [{ concepto: 'Nequi', valor: -5000, confianza: 'alta' }], dinero_adicional: [{ concepto: 'Préstamo a Juan', valor: -20000, confianza: 'alta' }] };
+  const { cuenta, avisos } = E2.aplicar(P.cuentaVacia(config, local('mercado')), ex);
+  assert.strictEqual(fila(cuenta.entregados.filas, 23000).cantidad, null);
+  assert.strictEqual(cuenta.fueraCaja[0].valor, null);
+  assert.ok(cuenta.adicionalCaja.some((x) => x.valor === -20000));
+  assert.strictEqual(avisos.length, 2);
+});

@@ -41,6 +41,18 @@
     if (c.tipo === 'arqueo') {
       return { tipo: 'arqueo', arqueo, hayEfectivo: arqueo.total, venta: null, faltaSobra: null, costos: suma(c.costos, (x) => x.valor) };
     }
+    if (c.tipo === 'tienda') {
+      // En la hoja del mecato cada línea trae el valor total vendido (ej. "5 Tumix 1.500").
+      const venta = suma(c.ventas, (x) => x.valor);
+      const fueraCaja = suma(c.fueraCaja, (x) => x.valor);
+      const adicionalCaja = suma(c.adicionalCaja, (x) => x.valor);
+      const debeHaber = venta - fueraCaja + adicionalCaja;
+      return {
+        tipo: 'tienda', venta, productosVendidos: suma(c.ventas, (x) => (tiene(x.cantidad) ? x.cantidad : 1)), lineas: (c.ventas || []).filter((x) => tiene(x.valor)).length,
+        fueraCaja, adicionalCaja, debeHaber, arqueo, hayEfectivo: arqueo.total, faltaSobra: arqueo.total - debeHaber,
+        pollosEntregados: 0, pollosPartidos: 0, costos: suma(c.costos, (x) => x.valor),
+      };
+    }
 
     const ent = c.entregados || { filas: [], promedio: {} };
     const entConPrecio = suma(ent.filas, (f) => n(f.precio) * n(f.cantidad));
@@ -108,7 +120,8 @@
     const r = calcular(c);
     const faltan = [];
     if (!r) return faltan;
-    if (r.tipo !== 'arqueo') {
+    if (r.tipo === 'tienda' && !(c.ventas || []).some((x) => tiene(x.valor))) faltan.push('Ventas');
+    if (r.tipo !== 'arqueo' && r.tipo !== 'tienda') {
       if (r.pollosEntregados === 0 && r.totalAdicionales === 0) faltan.push('Pollos entregados');
       const s = c.sobraEnteros || {};
       const llenoSobra = (s.filas || []).some((f) => tiene(f.cantidad)) || tiene(s.promedioCantidad) || (c.sobraPartido || []).some((x) => tiene(x.cantidad));
@@ -123,7 +136,7 @@
 
   /** Costo registrado (para ganancia estimada): compras + productos con precio de compra + pollo con costo. */
   function costoEstimado(c, costoPollo) {
-    if (!c || c.tipo === 'arqueo') return { total: n(c && suma(c.costos, (x) => x.valor)), cubierto: false };
+    if (!c || c.tipo === 'arqueo' || c.tipo === 'tienda') return { total: n(c && suma(c.costos, (x) => x.valor)), cubierto: !!c && c.tipo === 'tienda' && suma(c.costos, (x) => x.valor) > 0 };
     const r = calcular(c);
     let total = r.costos;
     let cubierto = true;
@@ -148,6 +161,7 @@
     const porDia = {};
     const productos = {};
     const conceptos = {};
+    const tienda = {};
     let costoCubierto = true;
 
     for (const cu of cuentas) {
@@ -167,6 +181,15 @@
           if (k.startsWith('fiado')) L.fiados += x.valor;
           else if (k.startsWith('nequi')) L.nequi += x.valor;
           conceptos[x.concepto || 'Otros'] = (conceptos[x.concepto || 'Otros'] || 0) + x.valor;
+        }
+        if (r.tipo === 'tienda') {
+          for (const x of cu.datos.ventas || []) {
+            if (!tiene(x.valor)) continue;
+            const k = (x.producto || 'Otro').trim();
+            const clave = k.toLowerCase();
+            const T = tienda[clave] || (tienda[clave] = { nombre: k, cantidad: 0, valor: 0, local: cu.local });
+            T.cantidad += tiene(x.cantidad) ? x.cantidad : 1; T.valor += x.valor;
+          }
         }
         const agregar = (x, campo) => {
           if (!tiene(x.cantidad) || x.cantidad === 0) return;
@@ -203,6 +226,7 @@
       porLocal: lista, grupos,
       porDia: Object.values(porDia).sort((a, b) => a.fecha.localeCompare(b.fecha)),
       productos: Object.values(productos).sort((a, b) => b.valorTraido - a.valorTraido),
+      productosTienda: Object.values(tienda).sort((a, b) => b.valor - a.valor),
       conceptosFueraCaja: conceptos,
     };
   }
