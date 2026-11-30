@@ -1,0 +1,50 @@
+# Arma el instalador de Windows (.exe) en una máquina Windows de GitHub.
+# - Al publicar una etiqueta de versión (ej. v0.1.0) crea una "Release" con el instalador para descargar.
+# - También se puede lanzar a mano desde la pestaña Actions (queda como artefacto descargable).
+name: Instalador Windows
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Pruebas de los cálculos
+        run: npm test
+
+      - name: Armar instalador
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Guardar instalador (artefacto)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PuntoFresco-Instalador
+          path: dist/*.exe
+          if-no-files-found: error
+
+      - name: Publicar en Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
+          name: Punto Fresco ${{ github.ref_name }}
+          body: |
+            Instalador de Punto Fresco para Windows (64 bits).
+            Descarga `PuntoFresco-Instalador-*.exe`, ábrelo y sigue los pasos.
+            La primera vez, permite el acceso en "Redes privadas" cuando Windows lo pregunte (para que el celular se conecte).

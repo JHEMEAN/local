@@ -34,3 +34,20 @@ La clave de la API de Claude se escribe en **Configuración** o en el archivo `.
 ## Modo de prueba sin API
 
 `PF_SIMULAR_IA=test/lectura-mercado.json npm run servidor` simula la lectura de una hoja del Mercado. Sirve para probar el flujo completo sin gastar en la API.
+
+## Instalador para Windows
+
+Cada vez que se publica una etiqueta de versión (`v0.1.0`, `v0.2.0`…), GitHub arma el instalador en una máquina con Windows y lo deja en **Releases**. El flujo está en `.github/workflows/instalador-windows.yml`.
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Para instalar en el PC del local:
+
+1. Descarga `PuntoFresco-Instalador-x.y.z.exe` desde Releases.
+2. Ábrelo. Windows puede mostrar un aviso porque el instalador no está firmado: toca "Más información" y luego "Ejecutar de todas formas".
+3. La primera vez que abras la app, permite el acceso en **Redes privadas** para que el celular se pueda conectar.
+
+En la versión instalada, los datos (base de datos, fotos, respaldos y la clave `.env`) se guardan en `%APPDATA%\Punto Fresco\`. Al desinstalar no se borran.

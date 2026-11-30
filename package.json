@@ -6,19 +6,72 @@
   "scripts": {
     "start": "electron .",
     "servidor": "node server/index.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "instalador": "electron-builder --win nsis --x64"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "dotenv": "^18.0.10",
     "express": "^4.22.3",
-    "jscanify": "^1.4.3",
     "qrcode": "^1.5.4",
     "sql.js": "^1.17.0",
     "ws": "^8.23.1"
   },
   "devDependencies": {
-    "electron": "^45.5.0"
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
   },
-  "private": true
+  "private": true,
+  "author": "Punto Fresco",
+  "build": {
+    "appId": "co.puntofresco.cuentas",
+    "productName": "Punto Fresco",
+    "copyright": "Punto Fresco",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**",
+      "server/**",
+      "shared/**",
+      "public/**",
+      "package.json",
+      "!**/*.map"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "PuntoFresco-Instalador-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Punto Fresco",
+      "installerLanguages": [
+        "es_ES"
+      ],
+      "language": "3082",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "uninstallDisplayName": "Punto Fresco",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    },
+    "asarUnpack": [
+      "public/vendor/**",
+      "node_modules/sql.js/dist/**"
+    ]
+  }
 }

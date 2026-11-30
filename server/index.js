@@ -244,8 +244,8 @@ async function iniciar(opciones = {}) {
 
   // --- archivos estáticos ---
   app.use('/shared', express.static(path.join(RAIZ, 'shared')));
-  app.get('/vendor/opencv.js', (req, res) => res.sendFile(path.join(path.dirname(require.resolve('jscanify')), 'opencv.js'), { maxAge: '30d' }));
-  app.get('/vendor/jscanify.js', (req, res) => res.sendFile(path.join(path.dirname(require.resolve('jscanify')), 'jscanify.js'), { maxAge: '30d' }));
+  // jscanify y OpenCV.js (copiados en public/vendor) para el escáner del celular.
+  app.use('/vendor', express.static(path.join(RAIZ, 'public', 'vendor'), { maxAge: '30d' }));
   app.get('/scan', (req, res) => {
     if (!tokenValido(req.query.t) && !esLocal(req)) return res.status(401).send('<meta name="viewport" content="width=device-width"><p style="font-family:sans-serif;padding:24px">Este enlace venció. Escanea otra vez el código QR que aparece en el PC.</p>');
     res.sendFile(path.join(RAIZ, 'public', 'scan', 'index.html'));
