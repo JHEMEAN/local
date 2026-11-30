@@ -115,6 +115,35 @@ export function crearEditor(o) {
       el('button.btn.btn-texto', { type: 'button', onclick: () => { filas.push({ concepto: '', valor: null }); redibujar(`${base}.${filas.length - 1}.concepto`); } }, icono('mas'), textoAgregar));
   }
 
+  function nombreLocal(id) { return ((o.config.locales || []).find((l) => l.id === id) || {}).nombre || id || 'Otro local'; }
+
+  function bloqueEnvio(e, i) {
+    const base = `envios.${i}`;
+    e.enteros = e.enteros || []; e.piezas = e.piezas || [];
+    return el('div.sub-bloque.envio',
+      el('div.envio-cab', el('h4', 'Para ', nombreLocal(e.destino)), total(`envios.${i}.valor`)),
+      el('div.par',
+        el('label', el('span.etq', 'Partido ($)'), casilla(`${base}.partido`, 'pesos', { etiqueta: `Partido para ${nombreLocal(e.destino)}`, placeholder: e.todoPartido ? 'Todo lo partido' : '$ 0' })),
+        el('label', el('span.etq', 'Otro valor ($)'), casilla(`${base}.otros`, 'pesos', { etiqueta: `Otro valor para ${nombreLocal(e.destino)}`, placeholder: 'Opcional' }))),
+      e.enteros.length ? el('div.tabla.t-precio',
+        el('div.fila.cab', el('span', 'Pollo de'), el('span', 'Cantidad'), el('span.der', 'Total')),
+        e.enteros.map((f, j) => el('div.fila',
+          casilla(`${base}.enteros.${j}.precio`, 'pesos', { etiqueta: 'Precio del pollo enviado' }),
+          casilla(`${base}.enteros.${j}.cantidad`, 'cant', { etiqueta: 'Pollos enviados' }),
+          totalFila(`${base}.enteros.${j}`)))) : null,
+      e.piezas.length ? el('div.tabla.t-prod',
+        el('div.fila.cab', el('span', 'Pieza'), el('span', 'Precio'), el('span', 'Cantidad'), el('span.der', 'Total'), el('span')),
+        e.piezas.map((f, j) => el('div.fila',
+          casilla(`${base}.piezas.${j}.nombre`, 'texto', { etiqueta: 'Pieza enviada', placeholder: 'Pieza' }),
+          casilla(`${base}.piezas.${j}.precio`, 'pesos', { etiqueta: 'Precio de la pieza' }),
+          casilla(`${base}.piezas.${j}.cantidad`, 'cant', { etiqueta: 'Cantidad enviada' }),
+          totalFila(`${base}.piezas.${j}`),
+          el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', onclick: () => { e.piezas.splice(j, 1); redibujar(); cambio(); } }, icono('basura'))))) : null,
+      el('div.acciones-fila',
+        el('button.btn.btn-texto', { type: 'button', onclick: () => { e.enteros.push({ precio: 23000, cantidad: null }); redibujar(`${base}.enteros.${e.enteros.length - 1}.cantidad`); } }, icono('mas'), 'Pollos enteros'),
+        el('button.btn.btn-texto', { type: 'button', onclick: () => { e.piezas.push({ nombre: '', precio: null, cantidad: null }); redibujar(`${base}.piezas.${e.piezas.length - 1}.nombre`); } }, icono('mas'), 'Piezas')));
+  }
+
   function valorAuto(ruta, titulo, autoInfo, autoValor) {
     const obj = leerRuta(datos, ruta.replace(/\.valor$/, ''));
     const manual = obj && obj.manual;
@@ -174,7 +203,7 @@ export function crearEditor(o) {
       const antes = [];
       const info = o.cuenta.autos || {};
       antes.push(valorAuto('sobroAyer.valor', 'Sobró ayer', info.sobroAyer && info.sobroAyer.desde ? `Automático · de la cuenta del ${fechaLarga(info.sobroAyer.desde)}` : 'Automático · no hay cuenta del día anterior', autoSobro));
-      if (tipo === 'principal') {
+      if (info.recibido) {
         const r = info.recibido || {};
         const texto = (r.esperados || []).length ? (r.de || []).length ? `Automático · lo que mandó ${r.de.join(' y ')}` : `Automático · esperando la cuenta de ${r.esperados.join(' y ')}` : 'Ningún local está configurado para enviar aquí';
         antes.push(valorAuto('recibido.valor', 'Llegó de otros locales', texto, autoRecibido));
@@ -197,17 +226,15 @@ export function crearEditor(o) {
         el('label', el('span.etq', 'Cobro por partir'), casilla('partidos.cobro', 'pesos', { etiqueta: 'Cobro por partir cada pollo' })),
         el('div.mini-total', el('span.etq', 'Cobro de partidos'), total('cobroPartidos')),
       ];
-      const lleva = tipo === 'satelite' ? el('div.sub-bloque',
-        el('h4', 'Lo que se lleva al local principal'),
-        el('div.par',
-          el('label', el('span.etq', 'Lleva partido'), casilla('lleva.partido', 'pesos', { etiqueta: 'Lleva partido', placeholder: 'Todo lo partido' })),
-          el('label', el('span.etq', 'Lleva pollos enteros'), casilla('lleva.enteros', 'pesos', { etiqueta: 'Lleva pollos enteros' })),
-          el('div.mini-total', el('span.etq', 'Total lleva'), total('llevaTotal')),
-          el('div.mini-total', el('span.etq', 'Sobra para mañana'), total('sobraManana')))) : null;
-      partes.push(seccion(k++, 'Partidos y traslados', 'Los partidos a lo largo cuentan 0,5 (ej. 3,5).', null,
+      partes.push(seccion(k++, 'Partidos', 'Los partidos a lo largo cuentan 0,5 (ej. 3,5).', 'cobroPartidos',
         el('div.par', movs),
-        el('div.par', el('label.ancho', el('span.etq', 'Efectivo de pollos y otros llevados a otros locales sin vender'), casilla('llevadoOtros', 'pesos', { etiqueta: 'Llevado a otros locales' })) ),
-        lleva));
+        el('div.par', el('label.ancho', el('span.etq', 'Efectivo de pollos y otros llevados a otros locales sin vender'), casilla('llevadoOtros', 'pesos', { etiqueta: 'Llevado a otros locales' })))));
+
+      if ((datos.envios || []).length) {
+        partes.push(seccion(k++, 'Envíos a otros locales', 'Lo que sale de la sobra hacia otros locales. Al Principal se le lleva por defecto todo lo partido.', 'llevaTotal',
+          datos.envios.map((e, i) => bloqueEnvio(e, i)),
+          el('div.par', el('div.mini-total', el('span.etq', 'Sobra para mañana (sobra − envíos)'), total('sobraManana')))));
+      }
 
       partes.push(seccion(k++, 'Ventas que no están en caja', 'Dinero sacado de caja: Nequi, fiados y otros.', 'fueraCaja',
         tablaConceptos('fueraCaja', datos.fueraCaja, 'Agregar otro'),
@@ -233,6 +260,12 @@ export function crearEditor(o) {
         el('div.tabla.t-simple',
           a.ventasDespues.map((v, i) => el('div.fila', casilla(`arqueo.ventasDespues.${i}.valor`, 'pesos', { etiqueta: `Venta después de contar ${i + 1}` })))),
         el('button.btn.btn-texto', { type: 'button', onclick: () => { a.ventasDespues.push({ valor: null }); redibujar(`arqueo.ventasDespues.${a.ventasDespues.length - 1}.valor`); } }, icono('mas'), 'Agregar venta'))));
+
+    if ((tipo === 'principal' || tipo === 'satelite') && (datos.ventasAnotadas || []).length) {
+      partes.push(seccion(k++, 'Comparación: "VENTA" anotada en la hoja', 'Lo que la persona anotó como vendido. No entra en la cuenta: solo se compara con lo calculado.', null,
+        el('ul.ventas-anotadas', datos.ventasAnotadas.map((v) => el('li', `${v.cantidad ?? ''} ${v.producto}${v.precio ? ' de ' + pesos(v.precio) : ''}`))),
+        el('div.comparacion', { dataset: { comparacion: '1' } })));
+    }
 
     partes.push(seccion(k++, 'Compras y costos', 'Para la contabilidad mensual (ej. compra de pescado).', 'costos',
       tablaConceptos('costos', datos.costos || (datos.costos = []), 'Agregar costo')));
@@ -276,8 +309,17 @@ export function crearEditor(o) {
       const llena = $$('input.c', s).some((i) => i.value.trim() !== '' && !i.readOnly && i.dataset.clase !== 'texto' && !/\.precio$|\.cobro$/.test(i.dataset.ruta));
       s.classList.toggle('llena', llena);
     }
-    const ph = $$('input.c[data-ruta="lleva.partido"]', o.form)[0];
-    if (ph) ph.placeholder = `Todo lo partido: ${pesos(r.sobraPartido)}`;
+    (datos.envios || []).forEach((e, i) => {
+      const ph = o.form.querySelector(`input.c[data-ruta="envios.${i}.partido"]`);
+      if (ph && e.todoPartido) ph.placeholder = `Todo lo partido: ${pesos(r.sobraPartido)}`;
+    });
+    const comp = o.form.querySelector('[data-comparacion]');
+    if (comp) {
+      const anotados = (datos.ventasAnotadas || []).filter((v) => /pollo/i.test(v.producto) && !/pechug|ala|pierna|pernil/i.test(v.producto)).reduce((s2, v) => s2 + (Number(v.cantidad) || 0), 0);
+      const cuadra = anotados === r.pollosVendidos;
+      poner(comp, el('div.linea.' + (cuadra ? 'ok' : 'mal'), el('span', icono(cuadra ? 'check' : 'alerta'), 'Pollos enteros vendidos'),
+        el('span.v', `Hoja: ${numero(anotados)} · Cálculo: ${numero(r.pollosVendidos)} (entregados − sobrantes − partidos)`)));
+    }
     dibujarPanel(r);
   }
 
@@ -304,7 +346,7 @@ export function crearEditor(o) {
         ] : [
           linea('Total traído hoy', pesos(r.totalTraido)),
           linea('+ Sobró ayer', pesos(r.sobroAyer)),
-          r.tipo === 'principal' ? linea('+ Llegó de otros locales', pesos(r.recibido)) : null,
+          r.recibido || (o.cuenta.autos && o.cuenta.autos.recibido) ? linea('+ Llegó de otros locales', pesos(r.recibido)) : null,
           linea('= Total inicial', pesos(r.totalInicio), 'fuerte'),
           linea('− Sobra hoy', pesos(r.sobraTotal)),
           linea('+ Cobro de partidos', pesos(r.cobroPartidos)),
@@ -315,7 +357,7 @@ export function crearEditor(o) {
           linea('+ Dinero adicional', pesos(r.adicionalCaja)),
           linea('Debe haber en efectivo', pesos(r.debeHaber), 'fuerte'),
           linea('Hay en efectivo', pesos(r.hayEfectivo), 'fuerte'),
-          r.tipo === 'satelite' ? [el('hr'), linea('Lleva al principal', pesos(r.llevaTotal)), linea('Sobra para mañana', pesos(r.sobraManana))] : null,
+          (r.envios || []).length ? [el('hr'), r.envios.map((e) => linea(`Envía a ${nombreLocal(e.destino)}`, pesos(e.valor))), linea('Sobra para mañana', pesos(r.sobraManana))] : null,
         ],
         pend.length ? el('div.pendientes', el('span.etq', 'Faltan datos'), el('div.chips', pend.map((p) => el('span.chip', p)))) : el('div.pendientes.ok', icono('check'), 'Todos los datos principales están llenos'),
         el('button.btn.btn-rojo.btn-bloque', { type: 'button', onclick: () => o.alGuardar() }, icono('guardar'), revision ? 'Confirmar y guardar' : 'Guardar cuenta'),

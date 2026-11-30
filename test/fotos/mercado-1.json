@@ -60,7 +60,7 @@
   {
    "precio": 23000,
    "cantidad": 14,
-   "confianza": "baja"
+   "confianza": "alta"
   },
   {
    "precio": 30000,
@@ -109,8 +109,6 @@
   "confianza": "alta"
  },
  "llevado_otros": null,
- "lleva_partido": null,
- "lleva_enteros": null,
  "fuera_caja": [
   {
    "concepto": "Fiado Cliente",
@@ -126,5 +124,7 @@
  "costos": [],
  "ventas_tienda": [],
  "totales_escritos": [],
- "observaciones": "Hay dos listas de pollos separadas por una línea. Abajo: 'Corte 4p23 + 1p23'."
+ "observaciones": "Hay dos listas de pollos separadas por una línea. Abajo: 'Corte 4p23 + 1p23'.",
+ "envios": [],
+ "ventas_anotadas": []
 }

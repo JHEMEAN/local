@@ -61,8 +61,6 @@
  },
  "pollos_partidos_a_lo_largo": null,
  "llevado_otros": null,
- "lleva_partido": null,
- "lleva_enteros": null,
  "fuera_caja": [],
  "dinero_adicional": [],
  "billetes": [],
@@ -72,5 +70,20 @@
  "costos": [],
  "ventas_tienda": [],
  "totales_escritos": [],
- "observaciones": "Sección VENTA: 5 pechugas, 1 pollo 23. Base C marcada; Base IN ilegible."
+ "observaciones": "",
+ "envios": [],
+ "ventas_anotadas": [
+  {
+   "producto": "Pechugas",
+   "cantidad": 5,
+   "precio": null,
+   "confianza": "alta"
+  },
+  {
+   "producto": "Pollo",
+   "cantidad": 1,
+   "precio": 23000,
+   "confianza": "alta"
+  }
+ ]
 }

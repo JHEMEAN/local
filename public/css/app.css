@@ -157,6 +157,11 @@ hr { border: 0; border-top: 1px dashed var(--borde-2); margin: 8px 0; }
 .t-simple .fila { grid-template-columns: 200px; }
 .t-venta .fila { grid-template-columns: minmax(160px, 1fr) 80px 130px 32px; }
 .rev-fotos { display: grid; gap: 8px; }
+.envio-cab { display: flex; justify-content: space-between; align-items: baseline; }
+.ventas-anotadas { margin: 0; padding-left: 18px; color: var(--texto-2); }
+.comparacion .linea.ok .ico { color: #2a9d55; }
+.comparacion .linea.mal { color: var(--rojo); font-weight: 600; }
+.comparacion .linea span:first-child { display: inline-flex; gap: 6px; align-items: center; }
 .gastos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
 .gasto-unidad { display: grid; gap: 8px; align-content: start; padding: 12px; border: 1px solid var(--borde); border-radius: var(--radio-2); }
 .gasto-unidad h3 { margin: 0; font-size: 14px; }
@@ -371,6 +376,7 @@ ul.notas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .chip-edit { display: inline-flex; align-items: center; border: 1px solid var(--borde-2); border-radius: var(--radio-2); padding-right: 2px; background: #fff; }
 .chip-edit input.c { width: 92px; border: 0; height: 32px; box-shadow: none; }
 .chip-edit .btn-icono { width: 26px; height: 26px; }
+.destinos { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .check-chico { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .check-chico .ico { width: 14px; height: 14px; color: #e0a800; }
 .lista-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }

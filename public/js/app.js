@@ -203,7 +203,7 @@ app.revisarEscaneo = async function revisarEscaneo(id) {
   let datos = cuenta.datos;
   let ultima = null;
   for (const x of lote) {
-    const r = window.Escaneo.aplicar(datos, x.resultado, { escaneoId: x.id });
+    const r = window.Escaneo.aplicar(datos, x.resultado, { escaneoId: x.id, locales: app.config.locales });
     datos = r.cuenta;
     ultima = r;
     if (r.repetido) { prev.avisos.push(`La foto #${x.id} ya estaba aplicada a esta cuenta; no se sumó otra vez.`); continue; }

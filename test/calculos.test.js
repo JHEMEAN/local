@@ -25,7 +25,8 @@ function mercado() {
   prod(c.sobraPartido, 'Medios pernil de 10').cantidad = 3;
   prod(c.sobraPartido, 'Medios a lo largo de 12').cantidad = 2;
   prod(c.sobraPartido, 'Menudencias').cantidad = 4;
-  c.lleva.enteros = 198000;
+  // lleva al principal los enteros que sobraron (198.000) y, por defecto, todo lo partido (62.000)
+  c.envios.find((e) => e.destino === 'principal').enteros = [{ precio: 20000, cantidad: 2 }, { precio: 22000, cantidad: 3 }, { precio: 23000, cantidad: 4 }];
   c.partidos.cantidad = 11.5;
   c.llevadoOtros = 34000;
   c.fueraCaja[0].valor = 47000; c.fueraCaja[1].valor = 23000; c.fueraCaja[2].valor = 76000; c.fueraCaja[3].valor = 5000;
@@ -55,7 +56,7 @@ test('Local Principal: venta 2.357.000 y sobran 66.000', () => {
   prod(c.adicionales, 'Trucha').cantidad = 10;
   c.adicionales.push({ nombre: 'Otros', precio: 149000, cantidad: 1, compra: null, especial: false });
   c.sobroAyer.valor = 367000;
-  c.recibido.valor = C.calcular(mercado()).llevaTotal;
+  c.recibido.valor = C.enviadoA(mercado(), 'principal');
   c.sobraEnteros.promedioCantidad = 6;
   const sp = { 'Medios pernil de 10': 1, Cuartos: 1, Alas: 1, Menudencias: 3, Bandejas: 4, Trucha: 9, Bagre: 4, 'Cabezas de pescado': 2 };
   for (const [k, v] of Object.entries(sp)) prod(c.sobraPartido, k).cantidad = v;
@@ -84,7 +85,7 @@ test('Pollo Terminal: venta 83.000 y cuadra', () => {
   prod(c.sobraPartido, 'Medios pernil de 10').cantidad = 5;
   prod(c.sobraPartido, 'Alas').cantidad = 5;
   prod(c.sobraPartido, 'Menudencias').cantidad = 5;
-  c.lleva.enteros = 49000;
+  c.envios.find((e) => e.destino === 'principal').enteros = [{ precio: 24000, cantidad: 1 }, { precio: 25000, cantidad: 1 }];
   c.partidos.cantidad = 5;
   contar(c.arqueo, { 50000: 1, 10000: 1, 2000: 7 }, { 1000: 9 });
   const r = C.calcular(c);
@@ -196,4 +197,48 @@ test('Ganancia por local resta los gastos fijos (Grupo 2 compartido)', () => {
   assert.strictEqual(g2.ganancia, 83000 + 97400 - 50000);
   assert.strictEqual(g.gananciaPorUnidad.find((u) => u.unidad === 'mercado').ganancia, 230000 - 100000);
   assert.strictEqual(g.ganancia, a.venta - a.costo - 150000);
+});
+
+test('Envíos a varios locales: Mercado manda al Principal y al Terminal; el Terminal lo recibe', () => {
+  const m = P.cuentaVacia(config, local('mercado'));
+  fila(m.entregados.filas, 23000).cantidad = 20;
+  fila(m.sobraEnteros.filas, 23000).cantidad = 5;
+  prod(m.sobraPartido, 'Alas').cantidad = 10; // 30.000 de partido → por defecto al principal
+  m.envios.find((e) => e.destino === 'terminal').enteros = [{ precio: 23000, cantidad: 3 }];
+  const r = C.calcular(m);
+  assert.strictEqual(C.enviadoA(m, 'principal'), 30000);
+  assert.strictEqual(C.enviadoA(m, 'terminal'), 69000);
+  assert.strictEqual(r.sobraManana, r.sobraTotal - 99000);
+  assert.strictEqual(r.venta, 20 * 23000 - (5 * 23000 + 30000)); // los envíos no cambian la venta: salen de la sobra
+  const t = P.cuentaVacia(config, local('terminal'));
+  t.recibido.valor = C.enviadoA(m, 'terminal');
+  assert.strictEqual(C.calcular(t).totalInicio, 69000);
+});
+
+test('Precio promedio por defecto 23.600 y "VENTA" anotada para comparar', () => {
+  const t = E2.aplicar(P.cuentaVacia(config, local('terminal')), foto('terminal')).cuenta;
+  assert.strictEqual(t.entregados.promedio.precio, 23600);
+  assert.strictEqual(C.calcular(t).pollosVendidos, 1); // 8 entregados − 2 sobrantes − 5 partidos = "1 pollo 23" de la hoja
+});
+
+test('Cuenta guardada con el formato anterior ("lleva") se convierte a envíos', () => {
+  const vieja = P.cuentaVacia(config, local('mercado'));
+  delete vieja.envios;
+  vieja.lleva = { partido: null, enteros: 198000 };
+  prod(vieja.sobraPartido, 'Menudencias').cantidad = 4;
+  P.normalizarCuenta(vieja, config, local('mercado'));
+  assert.strictEqual(C.enviadoA(vieja, 'principal'), 8000 + 198000);
+  assert.ok(vieja.envios.some((e) => e.destino === 'terminal'));
+});
+
+test('Envíos anotados en la hoja se asignan al destino correcto', () => {
+  const ex = { envios: [
+    { destino_escrito: 'al terminal', pollos: [{ precio: 23000, cantidad: 3, confianza: 'alta' }], piezas: [{ nombre: 'alas', precio: null, cantidad: 4, confianza: 'alta' }], partido_valor: null, valor: null, confianza: 'alta' },
+    { destino_escrito: 'Principal', pollos: [], piezas: [], partido_valor: null, valor: 50000, confianza: 'media' },
+    { destino_escrito: 'Bodega', pollos: [], piezas: [], partido_valor: 1000, valor: null, confianza: 'alta' },
+  ] };
+  const { cuenta, avisos } = E2.aplicar(P.cuentaVacia(config, local('mercado')), ex, { locales: config.locales });
+  assert.strictEqual(C.enviadoA(cuenta, 'terminal'), 3 * 23000 + 4 * 3000);
+  assert.strictEqual(C.enviadoA(cuenta, 'principal'), 50000); // sin sobra partido: solo el valor anotado
+  assert.ok(avisos.some((a) => a.includes('Bodega')));
 });

@@ -42,7 +42,46 @@ function leerConfig() {
     c.version = 3;
     guardarConfig(c);
   }
+  if ((c.version || 1) < 4) migrarConfigV4(c);
+  for (const l of c.locales) if (!Array.isArray(l.enviaA)) l.enviaA = l.enviaA ? [l.enviaA] : [];
   return c;
+}
+
+// v4: tres grupos (Mercado, Terminal, Principal) en ese orden; Mercado envía al Principal y al Terminal,
+// Terminal envía al Principal; precio promedio por defecto 23.600; la pechuga sobrante del Principal vale 12.000.
+// Respeta los precios y nombres que el local ya haya cambiado.
+function migrarConfigV4(c) {
+  c.grupos = Plantillas.gruposPorDefecto();
+  const ajustes = {
+    mercado: { grupo: 'gm', enviaA: ['principal', 'terminal'] },
+    terminal: { grupo: 'g2', enviaA: ['principal'], nombreViejo: 'Pollo Terminal', nombre: 'Terminal Pollo' },
+    mecato: { grupo: 'g2', enviaA: [], nombreViejo: 'Mecato', nombre: 'Terminal Mecato' },
+    principal: { grupo: 'g1', enviaA: [] },
+  };
+  for (const l of c.locales) {
+    const a = ajustes[l.id];
+    if (!a) { l.enviaA = Array.isArray(l.enviaA) ? l.enviaA : l.enviaA ? [l.enviaA] : []; if (!c.grupos.some((g) => g.id === l.grupo)) l.grupo = 'g1'; continue; }
+    l.grupo = a.grupo;
+    l.enviaA = a.enviaA.slice();
+    if (a.nombreViejo && l.nombre === a.nombreViejo) l.nombre = a.nombre;
+  }
+  const orden = ['mercado', 'terminal', 'mecato', 'principal'];
+  c.locales.sort((x, y) => (orden.indexOf(x.id) + 1 || 99) - (orden.indexOf(y.id) + 1 || 99));
+  for (const [id, pr] of Object.entries(c.precios || {})) {
+    if (id !== 'mecato' && pr.precioPromedio == null) pr.precioPromedio = Plantillas.PRECIO_PROMEDIO;
+  }
+  const pp = c.precios.principal && c.precios.principal.partido;
+  if (pp) {
+    const p11 = pp.find((x) => x.nombre === 'Pechugas de 11'), p12 = pp.find((x) => x.nombre === 'Pechugas de 12');
+    if (p11 && p12 && (p11.alias || []).includes('pechugas') && !(p12.alias || []).length) { p11.alias = p11.alias.filter((a) => a !== 'pechugas'); p12.alias = ['pechugas']; }
+  }
+  const nuevas = Plantillas.unidadesGastoPorDefecto();
+  if (Array.isArray(c.unidadesGasto)) {
+    for (const u of c.unidadesGasto) { const n = nuevas.find((x) => x.id === u.id); if (n && u.id === 'g2' && /Grupo 2/.test(u.nombre)) u.nombre = n.nombre; }
+    c.unidadesGasto.sort((x, y) => (nuevas.findIndex((n) => n.id === x.id) + 1 || 99) - (nuevas.findIndex((n) => n.id === y.id) + 1 || 99));
+  }
+  c.version = 4;
+  guardarConfig(c);
 }
 
 // v2: el Mecato pasa a ser "tienda" (lista de ventas) y los productos traen alias de cómo se escriben en las hojas.
@@ -81,26 +120,26 @@ function filaCuenta(local, fecha) {
 /** Llena los valores automáticos: "sobró ayer" (del último día anterior) y lo recibido de otros locales. */
 function aplicarAutos(datos, local, fecha, config) {
   const autos = {};
-  if (datos.tipo === 'arqueo') return autos;
+  if (datos.tipo === 'arqueo' || datos.tipo === 'tienda') return autos;
   if (!datos.sobroAyer || !datos.sobroAyer.manual) {
     const prev = db.uno('SELECT fecha, datos FROM cuentas WHERE local = ? AND fecha < ? ORDER BY fecha DESC LIMIT 1', [local.id, fecha]);
     const valor = prev ? Calculos.sobraParaManana(json(prev.datos)) : null;
     datos.sobroAyer = { valor, manual: false };
     autos.sobroAyer = prev ? { desde: prev.fecha } : { desde: null };
   }
-  if (local.tipo === 'principal' && (!datos.recibido || !datos.recibido.manual)) {
-    const emisores = config.locales.filter((l) => l.enviaA === local.id && l.activo !== false);
+  // Lo que llegó de otros locales: la suma de lo que cada uno le envió a este local ese día.
+  const emisores = config.locales.filter((l) => (l.enviaA || []).includes(local.id) && l.activo !== false);
+  if (emisores.length && (!datos.recibido || !datos.recibido.manual)) {
     let total = 0; const de = [];
     for (const e of emisores) {
       const f = filaCuenta(e.id, fecha);
       if (!f) continue;
-      const r = Calculos.calcular(json(f.datos));
-      total += r.llevaTotal || 0;
+      total += Calculos.enviadoA(Plantillas.normalizarCuenta(json(f.datos), config, e), local.id);
       de.push(e.nombre);
     }
     datos.recibido = { valor: de.length ? total : null, manual: false };
-    autos.recibido = { de, esperados: emisores.map((e) => e.nombre) };
   }
+  if (emisores.length) autos.recibido = { de: emisores.filter((e) => filaCuenta(e.id, fecha)).map((e) => e.nombre), esperados: emisores.map((e) => e.nombre) };
   return autos;
 }
 
@@ -113,11 +152,13 @@ function cargarCuenta(local, fecha, config) {
     for (const k of Object.keys(nueva)) if (k !== 'tipo' && datos[k] !== undefined) nueva[k] = datos[k];
     datos = nueva;
   }
+  Plantillas.normalizarCuenta(datos, config, local);
   const autos = aplicarAutos(datos, local, fecha, config);
   return { local: local.id, fecha, datos, guardada: !!f, actualizado: f ? f.actualizado : null, autos, pendientes: Calculos.pendientes(datos) };
 }
 
 function guardarCuenta(local, fecha, datos, config) {
+  Plantillas.normalizarCuenta(datos, config, local);
   aplicarAutos(datos, local, fecha, config);
   const resumen = Calculos.calcular(datos);
   const pend = Calculos.pendientes(datos);
@@ -246,7 +287,8 @@ async function procesarCola() {
       const config = leerConfig();
       const local = config.locales.find((l) => l.id === e.local) || null;
       try {
-        const r = await claude.leerHoja(path.join(DIR_ESCANEOS, db.uno('SELECT archivo FROM escaneos WHERE id = ?', [e.id]).archivo), local, local ? Plantillas.preciosDe(config, local.id) : null);
+        const ctx = local && { ...local, destinos: (local.enviaA || []).map((id) => (config.locales.find((x) => x.id === id) || {}).nombre).filter(Boolean) };
+        const r = await claude.leerHoja(path.join(DIR_ESCANEOS, db.uno('SELECT archivo FROM escaneos WHERE id = ?', [e.id]).archivo), ctx, local ? Plantillas.preciosDe(config, local.id) : null);
         let localId = e.local;
         if (!localId && r.datos.local_escrito) {
           const Esc = require('../shared/escaneo');

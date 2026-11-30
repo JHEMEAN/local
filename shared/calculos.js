@@ -64,7 +64,7 @@
     const totalAdicionales = suma(c.adicionales, (x) => n(x.precio) * n(x.cantidad));
     const totalTraido = totalPollos + totalAdicionales;
     const sobroAyer = n(c.sobroAyer && c.sobroAyer.valor);
-    const recibido = c.tipo === 'principal' ? n(c.recibido && c.recibido.valor) : 0;
+    const recibido = n(c.recibido && c.recibido.valor); // lo que llegó de otros locales (Mercado → Terminal, Terminal → Principal…)
     const totalInicio = totalTraido + sobroAyer + recibido;
 
     const se = c.sobraEnteros || { filas: [] };
@@ -79,14 +79,23 @@
     const cobroPartidos = pollosPartidos * n(c.partidos && c.partidos.cobro);
     const llevadoOtros = n(c.llevadoOtros);
 
-    let llevaPartido = 0, llevaEnteros = 0, llevaTotal = 0, sobraManana = sobraTotal;
-    if (c.tipo === 'satelite') {
-      const lp = c.lleva && c.lleva.partido;
-      llevaPartido = tiene(lp) ? lp : sobraPartido; // por defecto se lleva todo lo partido
-      llevaEnteros = n(c.lleva && c.lleva.enteros);
-      llevaTotal = llevaPartido + llevaEnteros;
-      sobraManana = sobraTotal - llevaTotal;
-    }
+    // Envíos a otros locales: salen de la sobra. Al principal se le lleva por defecto todo lo partido.
+    let partidoAsignado = false;
+    const envios = (c.envios || legacyEnvios(c)).map((e) => {
+      let partido = n(e.partido);
+      if (!tiene(e.partido) && e.todoPartido && !partidoAsignado) partido = sobraPartido;
+      if (e.todoPartido) partidoAsignado = true;
+      const enteros = suma(e.enteros, (f) => n(f.precio) * n(f.cantidad));
+      const piezas = suma(e.piezas, (f) => n(f.precio) * n(f.cantidad));
+      const pollos = suma(e.enteros, (f) => f.cantidad);
+      return { destino: e.destino, partido, enteros, piezas, otros: n(e.otros), pollos, valor: partido + enteros + piezas + n(e.otros) };
+    });
+    const llevaTotal = suma(envios, (e) => e.valor);
+    const llevaPartido = suma(envios, (e) => e.partido);
+    const llevaEnteros = suma(envios, (e) => e.enteros + e.otros);
+    const sobraManana = sobraTotal - llevaTotal;
+    // Comparación con la "VENTA" anotada en la hoja: pollos enteros vendidos = entregados − sobrantes − partidos.
+    const pollosVendidos = pollosEntregados - pollosSobrantes - pollosPartidos;
 
     const venta = totalInicio - sobraTotal + cobroPartidos - llevadoOtros;
     const fueraCaja = suma(c.fueraCaja, (x) => x.valor);
@@ -101,18 +110,31 @@
       totalAdicionales, totalTraido: redondear(totalTraido), sobroAyer, recibido, totalInicio: redondear(totalInicio),
       sobraEnteros: redondear(sobraEnteros), pollosSobrantes, sobraPartido, sobraTotal: redondear(sobraTotal),
       pollosPartidos, cobroPartidos, llevadoOtros,
-      llevaPartido, llevaEnteros, llevaTotal, sobraManana: redondear(sobraManana),
+      envios, llevaPartido, llevaEnteros, llevaTotal, sobraManana: redondear(sobraManana), pollosVendidos,
       venta: redondear(venta), fueraCaja, adicionalCaja, debeHaber: redondear(debeHaber),
       arqueo, hayEfectivo, faltaSobra: redondear(faltaSobra),
       costos: suma(c.costos, (x) => x.valor),
     };
   }
 
-  /** Lo que este local deja como "sobró ayer" para el día siguiente. */
+  // Cuentas guardadas antes de los envíos múltiples ("lleva" a un solo local).
+  function legacyEnvios(c) {
+    if (!c.lleva) return [];
+    return [{ destino: null, todoPartido: c.tipo === 'satelite', partido: c.lleva.partido, enteros: [], piezas: [], otros: c.lleva.enteros }];
+  }
+
+  /** Lo que este local deja como "sobró ayer" para el día siguiente (la sobra menos lo que envió). */
   function sobraParaManana(c) {
     const r = calcular(c);
-    if (!r || r.tipo === 'arqueo') return null;
-    return r.tipo === 'satelite' ? r.sobraManana : r.sobraTotal;
+    if (!r || r.tipo === 'arqueo' || r.tipo === 'tienda') return null;
+    return r.sobraManana;
+  }
+
+  /** Valor que un local le envió a otro (para llenar "llegó de otros locales" del destino). */
+  function enviadoA(c, destino) {
+    const r = calcular(c);
+    if (!r || !r.envios) return 0;
+    return suma(r.envios.filter((e) => e.destino === destino), (e) => e.valor);
   }
 
   /** Secciones que faltan por llenar (los días pueden guardarse incompletos). */
@@ -266,5 +288,5 @@
     });
   }
 
-  return { calcular, conGastos, calcularArqueo, sobraParaManana, pendientes, costoEstimado, analizar, totalesGrupo, tiene };
+  return { calcular, enviadoA, conGastos, calcularArqueo, sobraParaManana, pendientes, costoEstimado, analizar, totalesGrupo, tiene };
 });

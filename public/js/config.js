@@ -60,23 +60,27 @@ export async function mostrar(v, app) {
           el('tbody', cfg.locales.map((l) => el('tr',
             el('td', txt(l, 'nombre', 'Nombre del local')),
             el('td', el('select', { onchange: (e) => { l.tipo = e.target.value; marcar(); redibujar(); } },
-              [['principal', 'Principal (recibe de otros)'], ['satelite', 'Satélite (envía al principal)'], ['tienda', 'Tienda (lista de ventas)'], ['arqueo', 'Solo arqueo de caja']].map(([k, t]) => el('option', { value: k, selected: l.tipo === k }, t)))),
+              [['principal', 'Pollo · principal'], ['satelite', 'Pollo · envía a otros'], ['tienda', 'Tienda (lista de ventas)'], ['arqueo', 'Solo arqueo de caja']].map(([k, t]) => el('option', { value: k, selected: l.tipo === k }, t)))),
             el('td', el('select', { onchange: (e) => { l.grupo = e.target.value; marcar(); } }, cfg.grupos.map((g) => el('option', { value: g.id, selected: l.grupo === g.id }, g.nombre)))),
-            el('td', l.tipo === 'satelite' ? el('select', { onchange: (e) => { l.enviaA = e.target.value || null; marcar(); } },
-              el('option', { value: '' }, 'Ninguno (pendiente)'), cfg.locales.filter((x) => x.tipo === 'principal').map((x) => el('option', { value: x.id, selected: l.enviaA === x.id }, x.nombre))) : el('span.ayuda', '—')),
+            el('td', l.tipo === 'principal' || l.tipo === 'satelite' ? el('div.destinos', cfg.locales.filter((x) => x.id !== l.id && (x.tipo === 'principal' || x.tipo === 'satelite')).map((x) => el('label.check-chico',
+              el('input', { type: 'checkbox', checked: (l.enviaA || []).includes(x.id), onchange: (e) => {
+                l.enviaA = (l.enviaA || []).filter((d) => d !== x.id);
+                if (e.target.checked) l.enviaA.push(x.id);
+                marcar();
+              } }), x.nombre))) : el('span.ayuda', '—')),
             el('td', el('input', { type: 'checkbox', checked: l.activo !== false, 'aria-label': 'Activo', onchange: (e) => { l.activo = e.target.checked; marcar(); } }))))))),
         el('div.fila-acciones',
           el('button.btn.btn-texto', { type: 'button', onclick: () => {
             const nombre = prompt('Nombre del nuevo local');
             if (!nombre) return;
             const id = nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Date.now().toString(36).slice(-3);
-            cfg.locales.push({ id, nombre, tipo: 'satelite', grupo: cfg.grupos[0].id, activo: true, enviaA: null });
+            cfg.locales.push({ id, nombre, tipo: 'satelite', grupo: cfg.grupos[0].id, activo: true, enviaA: [] });
             cfg.precios[id] = clonar(cfg.precios[cfg.locales[1] ? cfg.locales[1].id : cfg.locales[0].id]);
             marcar(); redibujar();
           } }, icono('mas'), 'Agregar local')),
         el('h3', 'Grupos'),
         el('div.lista-grupos', cfg.grupos.map((g) => el('label.campo', el('span.etq', 'Nombre del grupo'), txt(g, 'nombre', 'Nombre del grupo')))),
-        el('p.ayuda', 'El efectivo total se suma por grupo (antes "Total local 1 y 2").')),
+        el('p.ayuda', 'El efectivo y los gastos se suman por grupo. El orden de los grupos es el orden de la barra de locales.')),
 
       el('section.tarjeta',
         el('div.tarjeta-cab', el('h2', 'Precios por local'),
@@ -89,6 +93,7 @@ export async function mostrar(v, app) {
           el('button.btn.btn-texto', { type: 'button', onclick: () => { precios.pollos.push((precios.pollos[precios.pollos.length - 1] || 20000) + 1000); marcar(); redibujar(); } }, icono('mas'), 'Precio')),
           el('div.par',
             el('label', el('span.etq', 'Cobro por partir un pollo'), num(precios, 'cobroPartido', { etiqueta: 'Cobro por partir' })),
+            el('label', el('span.etq', 'Precio promedio por defecto'), num(precios, 'precioPromedio', { etiqueta: 'Precio promedio' })),
             el('label', el('span.etq', 'Costo de compra por pollo (para la ganancia)'), num(precios, 'costoPollo', { etiqueta: 'Costo por pollo', placeholder: 'Opcional' }))),
           el('h3', localSel && localSel.tipo === 'principal' ? 'Adicionales que llegan' : 'Partido y adicionales que se llevan'),
           tablaProductos(precios.adicionales, true),
@@ -125,6 +130,29 @@ export async function mostrar(v, app) {
         el('div.tarjeta-cab', el('h2', 'Restablecer')),
         el('p.ayuda', 'Vuelve a los locales y precios originales del Excel. No borra las cuentas guardadas.'),
         el('button.btn', { type: 'button', onclick: async () => { if (await confirmar('¿Restablecer la configuración original?', 'Restablecer')) { await api('/config/restablecer', { method: 'POST' }); app.dia = null; mostrar(v, app); } } }, icono('recargar'), 'Restablecer configuración')),
+
+      el('section.tarjeta',
+        el('div.tarjeta-cab', el('h2', 'Exportar o importar la configuración')),
+        el('p.ayuda', 'Guarda los locales, grupos, precios y conceptos en un archivo, para copiarlos a otro PC o enviarlos para revisión. No incluye la clave de la API ni las cuentas.'),
+        el('div.fila-acciones',
+          el('button.btn', { type: 'button', onclick: () => {
+            const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+            const a = el('a', { href: URL.createObjectURL(blob), download: `punto-fresco-configuracion-${new Date().toISOString().slice(0, 10)}.json` });
+            document.body.append(a); a.click(); a.remove();
+          } }, icono('subir'), 'Exportar configuración'),
+          el('button.btn', { type: 'button', onclick: () => {
+            const inp = el('input', { type: 'file', accept: '.json,application/json' });
+            inp.onchange = async () => {
+              try {
+                const nueva = JSON.parse(await inp.files[0].text());
+                if (!Array.isArray(nueva.locales) || !nueva.precios) throw new Error('El archivo no es una configuración de Punto Fresco.');
+                if (!(await confirmar('Se reemplaza la configuración actual por la del archivo.', 'Importar'))) return;
+                await api('/config', { method: 'PUT', body: nueva });
+                app.dia = null; aviso('Configuración importada', 'ok'); mostrar(v, app);
+              } catch (e) { aviso(e.message, 'error'); }
+            };
+            inp.click();
+          } }, icono('recargar'), 'Importar configuración'))),
       barra));
     if (sucio) barra.classList.add('visible');
   }

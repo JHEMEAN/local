@@ -3,8 +3,9 @@
  * Se usa tanto en el servidor (Node) como en el navegador (window.Plantillas).
  *
  * Tipos de local:
- *   - "principal": recibe pollo de otros locales (ej. Local Principal).
- *   - "satelite":  le manda partido/enteros a otro local (ej. Mercado, Pollo Terminal).
+ *   - "principal": local de pollo que recibe de otros (ej. Local Principal).
+ *   - "satelite":  local de pollo que envía partido/enteros a otros (ej. Mercado, Terminal Pollo).
+ *   Cualquier local de pollo puede enviar a varios destinos (config.locales[].enviaA = [ids]) y recibir de varios.
  *   - "tienda":    tienda con lista de ventas por producto + caja (ej. Mecato, hasta la facturación electrónica).
  *   - "arqueo":    solo conteo de caja.
  */
@@ -28,7 +29,7 @@
   ];
   const PARTIDO_PRINCIPAL = [
     p('Medios pernil de 9', 9000), p('Medios pernil de 10', 10000, { alias: ['piernas', 'medios de pernil'] }), p('Cuartos', 5000), p('Medios a lo largo', 12000),
-    p('Pechugas de 11', 11000, { alias: ['pechugas'] }), p('Pechugas de 12', 12000), p('Alas', 3000), p('Menudencias', 2000),
+    p('Pechugas de 11', 11000), p('Pechugas de 12', 12000, { alias: ['pechugas'] }), p('Alas', 3000), p('Menudencias', 2000),
     p('Bandejas', 8000), p('Trucha', 22000), p('Bagre', 15000), p('Cabezas de pescado', 7000),
     p('Para partir', 21000), p('Tilapia', 16000), p('Cachama', 15000),
   ];
@@ -45,31 +46,35 @@
 
   const clonar = (x) => JSON.parse(JSON.stringify(x));
   const CONCEPTOS_GASTO = ['Arriendo', 'Servicios públicos', 'Empleados'];
+  const PRECIO_PROMEDIO = 23600;
+  // Gastos fijos: mismas unidades que los grupos (Terminal Pollo y Terminal Mecato comparten).
   const unidadesGastoPorDefecto = () => [
-    { id: 'principal', nombre: 'Local Principal', locales: ['principal'] },
     { id: 'mercado', nombre: 'Mercado', locales: ['mercado'] },
-    { id: 'g2', nombre: 'Grupo 2 · Terminal y Mecato', locales: ['terminal', 'mecato'] },
+    { id: 'g2', nombre: 'Terminal (Pollo y Mecato)', locales: ['terminal', 'mecato'] },
+    { id: 'principal', nombre: 'Local Principal', locales: ['principal'] },
+  ];
+  // El orden de los grupos es el orden en que se muestran en la barra.
+  const gruposPorDefecto = () => [
+    { id: 'gm', nombre: 'Mercado' },
+    { id: 'g2', nombre: 'Terminal' },
+    { id: 'g1', nombre: 'Principal' },
   ];
 
   function configPorDefecto() {
     return {
-      version: 3,
+      version: 4,
       negocio: 'Punto Fresco',
-      grupos: [
-        { id: 'g1', nombre: 'Grupo 1 · Principal y Mercado' },
-        { id: 'g2', nombre: 'Grupo 2 · Terminal y Mecato' },
-      ],
+      grupos: gruposPorDefecto(),
       locales: [
-        { id: 'principal', nombre: 'Local Principal', tipo: 'principal', grupo: 'g1', activo: true, enviaA: null },
-        { id: 'mercado', nombre: 'Mercado', tipo: 'satelite', grupo: 'g1', activo: true, enviaA: 'principal' },
-        // Pendiente por confirmar si Terminal le envía al Principal (en el Excel no se sumaba).
-        { id: 'terminal', nombre: 'Pollo Terminal', tipo: 'satelite', grupo: 'g2', activo: true, enviaA: null },
-        { id: 'mecato', nombre: 'Mecato', tipo: 'tienda', grupo: 'g2', activo: true, enviaA: null },
+        { id: 'mercado', nombre: 'Mercado', tipo: 'satelite', grupo: 'gm', activo: true, enviaA: ['principal', 'terminal'] },
+        { id: 'terminal', nombre: 'Terminal Pollo', tipo: 'satelite', grupo: 'g2', activo: true, enviaA: ['principal'] },
+        { id: 'mecato', nombre: 'Terminal Mecato', tipo: 'tienda', grupo: 'g2', activo: true, enviaA: [] },
+        { id: 'principal', nombre: 'Local Principal', tipo: 'principal', grupo: 'g1', activo: true, enviaA: [] },
       ],
       precios: {
-        principal: { pollos: PRECIOS_POLLO.slice(), adicionales: clonar(ADIC_PRINCIPAL), partido: clonar(PARTIDO_PRINCIPAL), cobroPartido: 4000, costoPollo: null },
-        mercado: { pollos: PRECIOS_POLLO.slice(), adicionales: clonar(ADIC_SATELITE), partido: clonar(PARTIDO_SATELITE), cobroPartido: 4000, costoPollo: null },
-        terminal: { pollos: PRECIOS_POLLO.slice(), adicionales: clonar(ADIC_SATELITE), partido: clonar(PARTIDO_SATELITE), cobroPartido: 4000, costoPollo: null },
+        principal: { pollos: PRECIOS_POLLO.slice(), precioPromedio: PRECIO_PROMEDIO, adicionales: clonar(ADIC_PRINCIPAL), partido: clonar(PARTIDO_PRINCIPAL), cobroPartido: 4000, costoPollo: null },
+        mercado: { pollos: PRECIOS_POLLO.slice(), precioPromedio: PRECIO_PROMEDIO, adicionales: clonar(ADIC_SATELITE), partido: clonar(PARTIDO_SATELITE), cobroPartido: 4000, costoPollo: null },
+        terminal: { pollos: PRECIOS_POLLO.slice(), precioPromedio: PRECIO_PROMEDIO, adicionales: clonar(ADIC_SATELITE), partido: clonar(PARTIDO_SATELITE), cobroPartido: 4000, costoPollo: null },
         mecato: { pollos: [], adicionales: [], partido: [], cobroPartido: 0, costoPollo: null },
       },
       billetes: BILLETES.slice(),
@@ -106,20 +111,51 @@
     }
     return {
       tipo: local.tipo,
-      entregados: { filas: pr.pollos.map(filaPollo), promedio: { precio: null, cantidad: null } },
+      entregados: { filas: pr.pollos.map(filaPollo), promedio: { precio: pr.precioPromedio ?? PRECIO_PROMEDIO, cantidad: null } },
       adicionales: pr.adicionales.map(filaProd),
       sobroAyer: { valor: null, manual: false },
-      recibido: { valor: null, manual: false }, // solo principal: lo que llegó de otros locales
+      recibido: { valor: null, manual: false }, // lo que llegó de otros locales (se llena solo con sus envíos)
       sobraEnteros: { filas: pr.pollos.map(filaPollo), promedioCantidad: null },
       sobraPartido: pr.partido.map(filaProd),
       partidos: { cantidad: null, cobro: pr.cobroPartido },
       llevadoOtros: null,
-      lleva: { partido: null, enteros: null }, // solo satélite
+      envios: enviosVacios(config, local),
+      ventasAnotadas: [], // "VENTA" anotada en la hoja: solo para comparar al final
       fueraCaja: config.conceptosFueraCaja.map((c) => ({ concepto: c, valor: null })),
       adicionalCaja: [{ concepto: 'Abono de fiado', valor: null }, { concepto: 'Adelanto', valor: null }, { concepto: 'Otros', valor: null }],
       arqueo: arqueoVacio(config),
       costos: [{ concepto: 'Compra de pescado', valor: null }, { concepto: 'Compra de pescado', valor: null }],
     };
+  }
+
+  /** Un envío por cada destino configurado. Al local principal se le lleva por defecto todo lo partido. */
+  function enviosVacios(config, local) {
+    const destinos = Array.isArray(local.enviaA) ? local.enviaA : local.enviaA ? [local.enviaA] : [];
+    return destinos.map((d) => envioVacio(config, d));
+  }
+  function envioVacio(config, destino) {
+    const dl = (config.locales || []).find((l) => l.id === destino);
+    return { destino, todoPartido: !!dl && dl.tipo === 'principal', partido: null, enteros: [], piezas: [], otros: null };
+  }
+
+  /**
+   * Pone al día una cuenta guardada con una versión anterior (ej. "lleva" → "envios") y
+   * agrega los envíos a destinos nuevos de la configuración. No borra datos.
+   */
+  function normalizarCuenta(datos, config, local) {
+    if (!datos || datos.tipo === 'tienda' || datos.tipo === 'arqueo') return datos;
+    if (!Array.isArray(datos.envios)) {
+      datos.envios = enviosVacios(config, local);
+      if (datos.lleva && datos.envios[0]) {
+        datos.envios[0].partido = datos.lleva.partido ?? null;
+        datos.envios[0].otros = datos.lleva.enteros ?? null;
+      }
+    }
+    delete datos.lleva;
+    for (const e of enviosVacios(config, local)) if (!datos.envios.some((x) => x.destino === e.destino)) datos.envios.push(e);
+    if (!Array.isArray(datos.ventasAnotadas)) datos.ventasAnotadas = [];
+    if (!datos.recibido) datos.recibido = { valor: null, manual: false };
+    return datos;
   }
 
   function arqueoVacio(config) {
@@ -131,5 +167,5 @@
     };
   }
 
-  return { configPorDefecto, unidadesGastoPorDefecto, CONCEPTOS_GASTO, cuentaVacia, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
+  return { configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
 });

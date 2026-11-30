@@ -19,7 +19,8 @@ Cómo escriben:
 - "Debe <nombre> <valor>" o "fiado" = venta fiada: va en fuera_caja con concepto "Fiado <nombre>".
 - "Nequi", "paga a Nequi" = pago por Nequi: va en fuera_caja con concepto "Nequi".
 - "Paga <valor> de ayer", "abono", "paga lo que debía" = dinero adicional (abono de fiado): va en dinero_adicional con concepto "Abono <nombre si aparece>".
-- "Base" = base de caja. No es venta: anótalo solo en observaciones.
+- "Base", "Base C", "Base IN", "base completa" = dinero que se deja en caja. IGNÓRALO por completo.
+- Una sección "VENTA" con productos (ej. "VENTA. 5 pechugas, 1 pollo 23") es lo que la persona anotó como vendido: NO es entrega ni sobra. Va solo en ventas_anotadas (se compara al final).
 - Hoja del mecato (tienda): lista de productos vendidos con su valor; a veces con una cantidad delante (ej. "5 Tumix 1500" -> cantidad 5, valor 1500). El valor escrito es el TOTAL de la línea. Va en ventas_tienda.
 - Lo tachado o rayado NO cuenta. Si algo se sobrescribió, usa el valor final y baja la confianza.
 
@@ -30,7 +31,7 @@ Reglas:
 - confianza: "alta" si se lee claramente, "media" si hay alguna duda, "baja" si es casi ilegible o es una interpretación tuya.
 - Si la hoja trae totales escritos (venta total, debe haber, hay en efectivo, falta o sobra, total traído, total sobra), cópialos en totales_escritos.
 - Para nombres de productos usa el nombre más parecido de la lista de productos conocidos que se te da, si corresponde.
-- observaciones: texto breve con lo importante que no cabe en otro campo (base de caja, notas al margen, tachones, datos dudosos). Vacío si no hay nada.`;
+- observaciones: texto breve con lo importante que no cabe en otro campo (notas al margen, tachones, datos dudosos). Vacío si no hay nada.`;
 
 const conf = { type: 'string', enum: ['alta', 'media', 'baja'] };
 const obj = (props) => ({ type: 'object', properties: props, required: Object.keys(props), additionalProperties: false });
@@ -56,8 +57,15 @@ const ESQUEMA = obj({
   pollos_partidos: nulo(celda),
   pollos_partidos_a_lo_largo: nulo(celda),
   llevado_otros: nulo(celda),
-  lleva_partido: nulo(celda),
-  lleva_enteros: nulo(celda),
+  envios: lista(obj({
+    destino_escrito: { type: 'string' },
+    pollos: lista(filaPrecio),
+    piezas: lista(filaProd),
+    partido_valor: nulo({ type: 'number' }),
+    valor: nulo({ type: 'number' }),
+    confianza: conf,
+  })),
+  ventas_anotadas: lista(obj({ producto: { type: 'string' }, cantidad: nulo({ type: 'number' }), precio: nulo({ type: 'number' }), confianza: conf })),
   fuera_caja: lista(concepto),
   dinero_adicional: lista(concepto),
   billetes: lista(denom),
@@ -81,8 +89,8 @@ function obtenerCliente() {
 }
 
 const TIPOS = {
-  principal: 'local principal (recibe pollo de otros locales)',
-  satelite: 'local de pollo (le manda partido y pollos enteros al principal)',
+  principal: 'local principal de pollo (recibe pollo de otros locales)',
+  satelite: 'local de pollo (envía partido y a veces pollos enteros a otros locales)',
   tienda: 'tienda / mecato: la hoja es una lista de productos vendidos con su valor',
   arqueo: 'solo conteo de caja',
 };
@@ -91,6 +99,7 @@ function contextoLocal(local, precios) {
   const conPollo = local && (local.tipo === 'principal' || local.tipo === 'satelite');
   return [
     `Local de esta hoja: ${local ? `${local.nombre} — ${TIPOS[local.tipo] || local.tipo}` : 'desconocido (indícalo en local_escrito si aparece)'}.`,
+    local && (local.destinos || []).length ? `Este local envía a: ${local.destinos.join(', ')}.` : '',
     precios && conPollo ? `Precios de pollo entero habituales: ${(precios.pollos || []).join(', ')}.` : '',
     precios && conPollo ? `Productos conocidos que llegan: ${nombres(precios.adicionales)}.` : '',
     precios && conPollo ? `Piezas conocidas de sobra partido: ${nombres(precios.partido)}.` : '',

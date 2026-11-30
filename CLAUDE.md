@@ -44,10 +44,13 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 ## Negocio: Punto Fresco (cadena de locales)
 - Referencia de estructura: `ejemplo_cuentas.xlsx` (una hoja de Excel = un local).
 - 2–3 fotos diarias de hojas físicas; a veces faltan datos → permitir guardar días incompletos y marcar casillas pendientes.
-- **Grupos de locales**:
-  - Grupo 1: **Local Principal** + **Mercado** (el Mercado le manda partido/enteros al Principal).
-  - Grupo 2: **Pollo Terminal** + **Mecato** (Mecato es una tienda dentro de Terminal; por ahora solo arqueo de caja, temporal hasta que tenga facturación electrónica).
-- Totales de efectivo se agrupan por grupo (el Excel solo sumaba Local 1 y 2).
+- **Grupos de locales** (3, en este orden en la barra):
+  1. **Mercado**.
+  2. **Terminal**: **Terminal Pollo** + **Terminal Mecato** (tienda; lista de ventas, temporal hasta la facturación electrónica).
+  3. **Principal**: **Local Principal** (se llena a mano, normalmente sin foto).
+- **Envíos entre locales**: Mercado → Principal y Mercado → Terminal (todos los días; a veces pollo entero); Terminal → Principal. Suelen venir en los apuntes de la hoja. Cada local tiene `enviaA: [ids]`; lo enviado sale de la sobra y el destino lo recibe automáticamente en "Llegó de otros locales". Al Principal se le lleva por defecto todo lo partido.
+- Totales de efectivo y gastos fijos se agrupan por grupo.
+- Precio promedio por defecto: 23.600 (configurable por local).
 
 ## Lógica de la cuenta diaria (del Excel)
 - Inventario valorado a precio de venta:
@@ -84,8 +87,8 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 ## Pendiente por configurar
 - [x] Fotos reales de las hojas (Mercado, Terminal, Mecato).
 - [ ] Probar la lectura con la API real y medir el costo por foto.
-- [ ] Confirmar: segunda lista de pollos en la hoja del Mercado (¿segunda entrega?), sección "VENTA" en la hoja de Terminal, "Base C / Base IN", "pechugas" sin tamaño en sobra partido.
-- [ ] Traslado de Pollo Terminal al Principal (en el Excel no se suma; dejar configurable).
+- [x] Respuestas: "14p23" = 14 pollos de 23. Sección "VENTA" de la hoja = lo que se vendió: NO entra en la cuenta, solo se compara al final (`ventasAnotadas`). "Base C/IN" = base de caja completa/incompleta: se ignora. Pechuga de sobra partido = 12.000. Terminal → Principal y Mercado → Principal/Terminal.
+- [ ] Usar la configuración que el cliente ajustó en su PC (pedir el archivo de "Exportar configuración").
 - [ ] Orden exacto del guiado (casilla siguiente resaltada) por sección.
 - [ ] Mecato: definir cuando tenga facturación electrónica.
 

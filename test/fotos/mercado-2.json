@@ -36,8 +36,6 @@
  "pollos_partidos": null,
  "pollos_partidos_a_lo_largo": null,
  "llevado_otros": null,
- "lleva_partido": null,
- "lleva_enteros": null,
  "fuera_caja": [
   {
    "concepto": "Nequi",
@@ -64,5 +62,7 @@
  "costos": [],
  "ventas_tienda": [],
  "totales_escritos": [],
- "observaciones": ""
+ "observaciones": "",
+ "envios": [],
+ "ventas_anotadas": []
 }

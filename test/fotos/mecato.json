@@ -12,8 +12,6 @@
  "pollos_partidos": null,
  "pollos_partidos_a_lo_largo": null,
  "llevado_otros": null,
- "lleva_partido": null,
- "lleva_enteros": null,
  "fuera_caja": [],
  "dinero_adicional": [],
  "billetes": [],
@@ -300,5 +298,7 @@
   }
  ],
  "totales_escritos": [],
- "observaciones": "Coca-cola 2200 tachada al inicio de la columna derecha (no se cuenta). 'Ya puse los 300 en caja de lo de ayer'. 'Base completa'. Columna Nequi vacía."
+ "observaciones": "Coca-cola 2200 tachada al inicio de la columna derecha (no se cuenta). 'Ya puse los 300 en caja de lo de ayer'. Columna Nequi vacía.",
+ "envios": [],
+ "ventas_anotadas": []
 }

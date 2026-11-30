@@ -146,7 +146,7 @@
       }
       ponerProductos(c.adicionales, ex.adicionales, 'adicionales', 'adicionales');
       if (ex.sobro_ayer) { const v = positivo(ex.sobro_ayer.valor, 'sobró ayer'); if (v !== null) { c.sobroAyer = { valor: v, manual: true }; marcar('sobroAyer.valor', ex.sobro_ayer.confianza); } }
-      if (c.tipo === 'principal' && ex.recibido_otro_local) { const v = positivo(ex.recibido_otro_local.valor, 'recibido'); if (v !== null) { c.recibido = { valor: v, manual: true }; marcar('recibido.valor', ex.recibido_otro_local.confianza); } }
+      if (ex.recibido_otro_local) { const v = positivo(ex.recibido_otro_local.valor, 'recibido'); if (v !== null) { c.recibido = { valor: v, manual: true }; marcar('recibido.valor', ex.recibido_otro_local.confianza); } }
       ponerFilasPrecio(c.sobraEnteros.filas, ex.sobra_enteros, 'sobraEnteros.filas', 'sobra de pollos');
       ponerValor(c.sobraEnteros, 'promedioCantidad', ex.sobra_enteros_promedio_cantidad, 'sobraEnteros.promedioCantidad', 'sobra con promedio');
       ponerProductos(c.sobraPartido, ex.sobra_partido, 'sobraPartido', 'sobra partido');
@@ -158,9 +158,11 @@
         marcar('partidos.cantidad', peor((ex.pollos_partidos || {}).confianza || 'alta', (ex.pollos_partidos_a_lo_largo || {}).confianza || 'alta'));
       }
       ponerValor(c, 'llevadoOtros', ex.llevado_otros, 'llevadoOtros', 'llevado a otros locales');
-      if (c.tipo === 'satelite') {
-        ponerValor(c.lleva, 'partido', ex.lleva_partido, 'lleva.partido', 'lleva partido');
-        ponerValor(c.lleva, 'enteros', ex.lleva_enteros, 'lleva.enteros', 'lleva enteros');
+      ponerEnvios(c, ex.envios, opciones.locales || [], marcar, avisos, positivo);
+      for (const v of ex.ventas_anotadas || []) {
+        const cant = positivo(v.cantidad, 'venta anotada');
+        c.ventasAnotadas = c.ventasAnotadas || [];
+        c.ventasAnotadas.push({ producto: v.producto || '', cantidad: cant, precio: positivo(v.precio, 'venta anotada') });
       }
     }
     if (c.tipo === 'tienda') {
@@ -203,6 +205,53 @@
     });
 
     return { cuenta: c, marcas, avisos, validacion: validar(c, ex), repetido: false };
+  }
+
+  /**
+   * Envíos a otros locales anotados en la hoja ("pasa 3p23 al terminal", "lleva al principal 198.000").
+   * Cada envío se asigna al destino configurado que más se parezca a lo escrito.
+   */
+  function ponerEnvios(c, envios, locales, marcar, avisos, positivo) {
+    if (!(envios || []).length) return;
+    c.envios = c.envios || [];
+    const conNombre = c.envios.map((e) => {
+      const l = locales.find((x) => x.id === e.destino) || { id: e.destino, nombre: e.destino || '' };
+      return { nombre: l.nombre, alias: [l.id, ...(l.nombre || '').split(' ')].filter((w) => w && w.length > 3) };
+    });
+    for (const env of envios) {
+      let i = emparejar(conNombre, env.destino_escrito).i;
+      if (i < 0 && c.envios.length === 1) i = 0;
+      if (i < 0) { avisos.push(`Hay un envío a "${env.destino_escrito || '?'}" que no corresponde a ningún destino configurado: revísalo.`); continue; }
+      const e = c.envios[i];
+      const base = `envios.${i}`;
+      e.enteros = e.enteros || []; e.piezas = e.piezas || [];
+      for (const f of env.pollos || []) {
+        const precio = positivo(f.precio, 'envío'), cantidad = positivo(f.cantidad, 'envío');
+        if (precio === null || cantidad === null) continue;
+        let j = e.enteros.findIndex((x) => x.precio === precio);
+        if (j < 0) { e.enteros.push({ precio, cantidad: 0 }); j = e.enteros.length - 1; }
+        e.enteros[j].cantidad = (e.enteros[j].cantidad || 0) + cantidad;
+        marcar(`${base}.enteros.${j}.cantidad`, f.confianza); marcar(`${base}.enteros.${j}.precio`, f.confianza);
+      }
+      for (const f of env.piezas || []) {
+        const cantidad = positivo(f.cantidad, 'envío');
+        if (cantidad === null) continue;
+        let precio = positivo(f.precio, 'envío');
+        let conf = f.confianza;
+        if (precio === null) { // se toma el precio de la sobra partido de este local
+          const k = emparejar(c.sobraPartido || [], f.nombre).i;
+          if (k >= 0) { precio = c.sobraPartido[k].precio; conf = 'media'; }
+        }
+        e.piezas.push({ nombre: f.nombre || 'Pieza', precio, cantidad });
+        const j = e.piezas.length - 1;
+        marcar(`${base}.piezas.${j}.cantidad`, conf); marcar(`${base}.piezas.${j}.precio`, precio === null ? 'baja' : conf);
+        if (precio === null) avisos.push(`El envío de "${f.nombre}" no tiene precio: escríbelo.`);
+      }
+      const pv = positivo(env.partido_valor, 'envío');
+      if (pv !== null) { e.partido = (e.partido || 0) + pv; marcar(`${base}.partido`, env.confianza); }
+      const ov = positivo(env.valor, 'envío');
+      if (ov !== null) { e.otros = (e.otros || 0) + ov; marcar(`${base}.otros`, env.confianza); }
+    }
   }
 
   /** Validación cruzada: compara los totales escritos en la hoja contra los calculados. */
