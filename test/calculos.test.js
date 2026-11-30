@@ -196,8 +196,10 @@ test('Ganancia por local resta los gastos fijos (Grupo 2 compartido)', () => {
   ]);
   const g2 = g.gananciaPorUnidad.find((u) => u.unidad === 'g2');
   assert.strictEqual(g2.venta, 83000 + 97400);
-  assert.strictEqual(g2.ganancia, 83000 + 97400 - 50000);
-  assert.strictEqual(g.gananciaPorUnidad.find((u) => u.unidad === 'mercado').ganancia, 230000 - 100000);
+  // costo del pollo: vendidos × 20.000 (Terminal: 8 entregados − 2 que sobraron = 6; Mercado: 10)
+  assert.strictEqual(g2.costo, 6 * 20000);
+  assert.strictEqual(g2.ganancia, 83000 + 97400 - 6 * 20000 - 50000);
+  assert.strictEqual(g.gananciaPorUnidad.find((u) => u.unidad === 'mercado').ganancia, 230000 - 10 * 20000 - 100000);
   assert.strictEqual(g.ganancia, a.venta - a.costo - 150000);
 });
 
@@ -281,4 +283,27 @@ test('Cierre definitivo: billetes de 100k+50k y 20k+10k de los 3 grupos (arqueos
   assert.strictEqual(k.efectivo, 2101000 + 1040000 + 74000 + 104000);
   assert.strictEqual(k.ahorro, 280000);
   assert.deepStrictEqual(k.grupos.map((g) => g.nombre), ['Mercado', 'Terminal', 'Principal']);
+});
+
+test('Pollos vendidos del período: quedaron ayer + entregados + recibidos − sobra (los envíos pasan de un local a otro)', () => {
+  const m1 = P.cuentaVacia(config, local('mercado'));
+  fila(m1.entregados.filas, 23000).cantidad = 30;
+  fila(m1.sobraEnteros.filas, 23000).cantidad = 8;
+  m1.envios.find((e) => e.destino === 'terminal').enteros = [{ precio: 23000, cantidad: 5 }]; // quedan 3 en el Mercado
+  const t1 = P.cuentaVacia(config, local('terminal'));
+  fila(t1.entregados.filas, 23000).cantidad = 10;
+  fila(t1.sobraEnteros.filas, 23000).cantidad = 4; // incluye los 5 que llegaron del Mercado
+  const m2 = P.cuentaVacia(config, local('mercado'));
+  fila(m2.entregados.filas, 23000).cantidad = 20;
+  fila(m2.sobraEnteros.filas, 23000).cantidad = 2;
+  const v = C.pollosVendidosPorLocal([
+    { local: 'mercado', fecha: '2026-11-02', datos: m1 }, { local: 'terminal', fecha: '2026-11-02', datos: t1 },
+    { local: 'mercado', fecha: '2026-11-03', datos: m2 },
+  ], { mercado: 1 });
+  assert.strictEqual(v.mercado, (1 + 30 - 8) + (3 + 20 - 2)); // 23 + 21
+  assert.strictEqual(v.terminal, 0 + 10 + 5 - 4); // 11
+  // en total: 1 que había + 60 entregados − 2 que quedan en el Mercado − 4 en el Terminal = 55
+  assert.strictEqual(v.mercado + v.terminal, 1 + 60 - 2 - 4);
+  assert.strictEqual(config.precios.mercado.costoPollo, 20000);
+  assert.strictEqual(prod(config.precios.principal.adicionales, 'Bagre').compra, 12000);
 });

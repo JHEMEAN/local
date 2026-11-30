@@ -77,6 +77,12 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Facturas de pescado por tanda (`facturasPescado`): kilos = valor / precio por kilo (precio de compra del producto; si no hay, el de venta). Ej. factura de trucha de 200.000 a 20.000/kg = 10 kg.
 - El costo del pescado sale solo de las facturas (no de precio de compra × cantidad).
 - Precios (v5): pechugas 12.000, pechugas con alas 15.000, bagre 14.000.
+- Compra del pescado por kilo (v6): trucha 20.000, bagre 12.000, cabezas 4.000.
+
+## Costo del pollo (v6)
+- Cada pollo entero que llega a los locales cuesta en promedio 20.000 (`precios[local].costoPollo`).
+- En el análisis el costo = pollos VENDIDOS del período × 20.000. Vendidos por local y día = quedaron ayer + entregados + recibidos de otros locales − sobra contada (los partidos cuentan como vendidos; los envíos entre locales se compensan).
+- El partido y las piezas NO llevan precio de compra: salen de esos pollos. El cobro por partir (4.000) es la ganancia adicional por pollo partido y ya está en la venta.
 
 ## Gastos fijos y ganancia
 - Gastos MENSUALES por unidad: Local Principal, Mercado y Grupo 2 (Terminal + Mecato comparten). Base: Arriendo, Servicios públicos, Empleados; se pueden agregar más (`config.unidadesGasto`, `config.conceptosGasto`, tabla `gastos`).

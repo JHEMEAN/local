@@ -44,8 +44,28 @@ function leerConfig() {
   }
   if ((c.version || 1) < 4) migrarConfigV4(c);
   if ((c.version || 1) < 5) migrarConfigV5(c);
+  if ((c.version || 1) < 6) migrarConfigV6(c);
   for (const l of c.locales) if (!Array.isArray(l.enviaA)) l.enviaA = l.enviaA ? [l.enviaA] : [];
   return c;
+}
+
+// v6: costo promedio del pollo 20.000 (locales de pollo), cobro por partir 4.000, compra del pescado por kilo
+// (trucha 20.000, bagre 12.000, cabezas 4.000). Partido y piezas sin precio de compra.
+function migrarConfigV6(c) {
+  for (const l of c.locales) {
+    const pr = c.precios[l.id];
+    if (!pr || (l.tipo !== 'principal' && l.tipo !== 'satelite')) continue;
+    pr.costoPollo = Plantillas.COSTO_POLLO;
+    if (pr.cobroPartido == null) pr.cobroPartido = 4000;
+    for (const x of [...(pr.adicionales || []), ...(pr.partido || [])]) {
+      const k = String(x.nombre || '').toLowerCase();
+      const pez = Object.keys(Plantillas.COMPRA_PESCADO).find((p) => k.includes(p));
+      if (pez && x.pescado !== false) x.compra = Plantillas.COMPRA_PESCADO[pez];
+      else if (!x.pescado) x.compra = null;
+    }
+  }
+  c.version = 6;
+  guardarConfig(c);
 }
 
 // v5: precios pedidos (pechugas 12.000, pechugas con alas 15.000, bagre 14.000), sector pescado y ahorro diario.
@@ -500,7 +520,13 @@ async function iniciar(opciones = {}) {
     const { desde, hasta } = req.query;
     if (!esFecha(desde) || !esFecha(hasta)) return res.status(400).json({ error: 'Rango inválido' });
     const config = leerConfig();
-    const a = Calculos.analizar(cuentasDelPeriodo(desde, hasta, config), config);
+    // Pollos que quedaron en cada local al cierre anterior al período (para contar los vendidos).
+    const pollosPrevios = {};
+    for (const l of config.locales) {
+      const prev = db.uno('SELECT datos FROM cuentas WHERE local = ? AND fecha < ? ORDER BY fecha DESC LIMIT 1', [l.id, desde]);
+      if (prev) pollosPrevios[l.id] = Calculos.inventarioPollos(Plantillas.normalizarCuenta(json(prev.datos), config, l));
+    }
+    const a = Calculos.analizar(cuentasDelPeriodo(desde, hasta, config), config, { pollosPrevios });
     res.json({ desde, hasta, ...Calculos.conGastos(a, gastosDelPeriodo(desde, hasta, config)) });
   });
 

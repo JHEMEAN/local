@@ -207,21 +207,54 @@
   }
 
   /** Costo registrado (para ganancia estimada): compras + productos con precio de compra + pollo con costo. */
-  function costoEstimado(c, costoPollo) {
-    if (!c || c.tipo === 'arqueo' || c.tipo === 'tienda') return { total: n(c && suma(c.costos, (x) => x.valor)), cubierto: !!c && c.tipo === 'tienda' && suma(c.costos, (x) => x.valor) > 0 };
+  /**
+   * Costos directos registrados en la cuenta del día: facturas de pescado + compras/costos anotados.
+   * El pollo NO va aquí: se costea por pollos vendidos en el período (ver pollosVendidosPorLocal).
+   * El partido y las piezas no tienen precio de compra: salen de los mismos pollos enteros.
+   */
+  function costoEstimado(c) {
+    if (!c || c.tipo === 'arqueo' || c.tipo === 'tienda') return { total: n(c && suma(c.costos, (x) => x.valor)), cubierto: true }; // la tienda no tiene costo de compra registrado (temporal)
     const r = calcular(c);
-    let total = r.costos;
-    let cubierto = true;
-    if (tiene(costoPollo)) total += r.pollosEntregados * costoPollo;
-    else if (r.pollosEntregados > 0) cubierto = false;
-    for (const x of c.adicionales || []) {
-      if (!tiene(x.cantidad) || x.cantidad === 0) continue;
-      if (esPescado(x)) continue; // el pescado se costea con sus facturas
-      if (tiene(x.compra)) total += x.compra * x.cantidad; else cubierto = false;
-    }
-    total += r.pescado ? r.pescado.totalFacturas : 0;
-    if (r.pescado && r.pescado.traido > 0 && r.pescado.totalFacturas === 0) cubierto = false;
+    let total = r.costos + (r.pescado ? r.pescado.totalFacturas : 0);
+    const cubierto = !(r.pescado && r.pescado.traido > 0 && r.pescado.totalFacturas === 0);
     return { total: redondear(total), cubierto };
+  }
+
+  /** Pollos enteros que quedan en el local al final del día (sobra contada − enteros enviados). */
+  function inventarioPollos(c) {
+    const r = calcular(c);
+    if (!r || !('pollosSobrantes' in r)) return 0;
+    return r.pollosSobrantes - suma(r.envios, (e) => e.pollos);
+  }
+
+  /**
+   * Pollos vendidos por local en el período (los partidos cuentan: salen de los mismos pollos).
+   * Cada día: vendidos = quedaron ayer + entregados + recibidos de otros locales − sobra contada hoy.
+   * @param cuentas   [{local, fecha, datos}] del período
+   * @param previos   {localId: pollos que quedaron al cierre anterior al período}
+   */
+  function pollosVendidosPorLocal(cuentas, previos) {
+    const porFecha = {};
+    for (const cu of cuentas) (porFecha[cu.fecha] = porFecha[cu.fecha] || []).push(cu);
+    const recibidos = (local, fecha) => suma(porFecha[fecha] || [], (cu) => {
+      const r = calcular(cu.datos);
+      return suma((r.envios || []).filter((e) => e.destino === local), (e) => e.pollos);
+    });
+    const res = {};
+    const porLocal = {};
+    for (const cu of cuentas) if (cu.datos && (cu.datos.tipo === 'principal' || cu.datos.tipo === 'satelite')) (porLocal[cu.local] = porLocal[cu.local] || []).push(cu);
+    for (const [local, lista] of Object.entries(porLocal)) {
+      lista.sort((a, b) => a.fecha.localeCompare(b.fecha));
+      let quedaron = n((previos || {})[local]);
+      let total = 0;
+      for (const cu of lista) {
+        const r = calcular(cu.datos);
+        total += quedaron + r.pollosEntregados + recibidos(local, cu.fecha) - r.pollosSobrantes;
+        quedaron = inventarioPollos(cu.datos);
+      }
+      res[local] = Math.max(0, total);
+    }
+    return res;
   }
 
   /**
@@ -229,7 +262,7 @@
    * @param {Array<{local, fecha, datos}>} cuentas
    * @param {object} config
    */
-  function analizar(cuentas, config) {
+  function analizar(cuentas, config, extra = {}) {
     const locales = config.locales || [];
     const porLocal = {};
     for (const l of locales) porLocal[l.id] = { id: l.id, nombre: l.nombre, grupo: l.grupo, tipo: l.tipo, dias: 0, incompletos: 0, venta: 0, faltaSobra: 0, efectivo: 0, pollosEntregados: 0, pollosPartidos: 0, fueraCaja: 0, fiados: 0, nequi: 0, costo: 0, costoCubierto: true };
@@ -289,11 +322,21 @@
         (cu.datos.adicionales || []).forEach((x) => agregar(x, 'traido'));
         (cu.datos.sobraPartido || []).forEach((x) => agregar(x, 'sobra'));
         const pr = (config.precios || {})[cu.local] || {};
-        const co = costoEstimado(cu.datos, pr.costoPollo);
+        const co = costoEstimado(cu.datos);
         L.costo += co.total; if (!co.cubierto) { L.costoCubierto = false; costoCubierto = false; }
       }
     }
 
+    // Costo del pollo: pollos vendidos en el período × costo promedio por pollo (configurable por local).
+    const vendidos = pollosVendidosPorLocal(cuentas, extra.pollosPrevios);
+    for (const [local, cant] of Object.entries(vendidos)) {
+      const L = porLocal[local];
+      if (!L) continue;
+      const pr = (config.precios || {})[local] || {};
+      L.pollosVendidos = cant;
+      if (tiene(pr.costoPollo)) { L.costoPollo = cant * pr.costoPollo; L.costo += L.costoPollo; }
+      else if (cant > 0) { L.costoCubierto = false; costoCubierto = false; }
+    }
     const lista = Object.values(porLocal);
     const grupos = (config.grupos || []).map((g) => {
       const ls = lista.filter((l) => l.grupo === g.id);
@@ -306,6 +349,8 @@
       faltaSobra: suma(lista, (l) => l.faltaSobra),
       efectivo: suma(lista, (l) => l.efectivo),
       pollosEntregados: suma(lista, (l) => l.pollosEntregados),
+      pollosVendidos: suma(lista, (l) => l.pollosVendidos || 0),
+      costoPollos: suma(lista, (l) => l.costoPollo || 0),
       pollosPartidos: suma(lista, (l) => l.pollosPartidos),
       fiados: suma(lista, (l) => l.fiados),
       nequi: suma(lista, (l) => l.nequi),
@@ -390,5 +435,5 @@
     });
   }
 
-  return { calcular, calcularPescado, cierreDefinitivo, ahorroDelDia, esPescado, enviadoA, conGastos, calcularArqueo, sobraParaManana, pendientes, costoEstimado, analizar, totalesGrupo, tiene };
+  return { calcular, inventarioPollos, pollosVendidosPorLocal, calcularPescado, cierreDefinitivo, ahorroDelDia, esPescado, enviadoA, conGastos, calcularArqueo, sobraParaManana, pendientes, costoEstimado, analizar, totalesGrupo, tiene };
 });

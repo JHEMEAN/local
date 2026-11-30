@@ -47,11 +47,11 @@ export async function mostrar(v, app) {
     a.dias === 0 ? el('div.vacio', icono('grafica'), el('p', 'No hay cuentas guardadas en este período.'), el('p.ayuda', 'Guarda las cuentas diarias y aquí verás el análisis.')) : [
       el('div.kpis',
         kpi('Ventas', pesos(a.venta), cambio(a.venta, ant.venta)),
-        kpi('Ganancia final total', pesos(a.ganancia), a.gastosFaltantes ? 'Faltan gastos del mes por registrar' : !a.costoCubierto ? 'Parcial: faltan precios de compra' : 'Ventas − costos − gastos', a.gastosFaltantes || !a.costoCubierto),
+        kpi('Ganancia final total', pesos(a.ganancia), a.gastosFaltantes ? 'Faltan gastos del mes por registrar' : !a.costoCubierto ? 'Parcial: faltan facturas de pescado o costo del pollo' : 'Ventas − pollos vendidos × costo − facturas − gastos', a.gastosFaltantes || !a.costoCubierto),
         kpi('Ganancia del pescado', pesos(a.pescado ? a.pescado.ganancia : 0), a.pescado && a.pescado.venta ? `Venta de pescado ${pesos(a.pescado.venta)} − facturas ${pesos(a.pescado.facturas)}` : 'Sin movimiento de pescado', a.pescado && a.pescado.venta > 0 && !a.pescado.facturas),
         kpi('Ahorro separado', pesos(a.ahorro ? a.ahorro.total : 0), a.ahorro && a.ahorro.dias.length ? `${a.ahorro.dias.length} cierre(s) · sigue siendo ganancia` : 'Sin cierres en el período'),
         kpi('Falta / sobra en caja', pesosSigno(a.faltaSobra), a.faltaSobra < 0 ? 'Faltante acumulado' : 'Sobrante acumulado', a.faltaSobra < 0),
-        kpi('Pollos entregados', numero(a.pollosEntregados), `${numero(a.pollosPartidos)} partidos`),
+        kpi('Pollos vendidos', numero(a.pollosVendidos || 0), `Costo ${pesos(a.costoPollos || 0)} · ${numero(a.pollosEntregados)} entregados · ${numero(a.pollosPartidos)} partidos`),
         kpi('Fiados', pesos(a.fiados), `Nequi: ${pesos(a.nequi)}`),
         kpi('Días registrados', String(a.dias), a.incompletos ? `${a.incompletos} cuenta(s) con datos faltantes` : 'Todas completas', a.incompletos > 0)),
       el('div.tarjeta.grafico-tarjeta',
