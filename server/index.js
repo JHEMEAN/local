@@ -1,0 +1,483 @@
+// Servidor local de Punto Fresco: API para el PC, modo escáner para el celular, WebSockets y cola de escaneos.
+const path = require('path');
+const fs = require('fs');
+const http = require('http');
+const crypto = require('crypto');
+
+const RAIZ = path.join(__dirname, '..');
+const ARCHIVO_ENV = process.env.PF_ENV || path.join(RAIZ, '.env');
+require('dotenv').config({ path: ARCHIVO_ENV, quiet: true });
+
+const express = require('express');
+const { WebSocketServer } = require('ws');
+const db = require('./db');
+const red = require('./red');
+const claude = require('./claude');
+const Plantillas = require('../shared/plantillas');
+const Calculos = require('../shared/calculos');
+
+const DATOS = process.env.PF_DATOS || path.join(RAIZ, 'datos');
+const DIR_ESCANEOS = path.join(DATOS, 'escaneos');
+const DIR_RESPALDOS = path.join(DATOS, 'respaldos');
+
+// ---------- utilidades ----------
+const ahora = () => new Date().toISOString();
+const dosDig = (x) => String(x).padStart(2, '0');
+const fechaLocal = (d = new Date()) => `${d.getFullYear()}-${dosDig(d.getMonth() + 1)}-${dosDig(d.getDate())}`;
+const esFecha = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+const json = (s, def = null) => { try { return s ? JSON.parse(s) : def; } catch { return def; } };
+
+// ---------- configuración ----------
+function leerConfig() {
+  const fila = db.uno("SELECT valor FROM config WHERE clave = 'config'");
+  const def = Plantillas.configPorDefecto();
+  if (!fila) return def;
+  const c = json(fila.valor, def);
+  for (const k of Object.keys(def)) if (c[k] === undefined) c[k] = def[k];
+  for (const l of c.locales) if (!c.precios[l.id]) c.precios[l.id] = def.precios[l.id] || { pollos: Plantillas.PRECIOS_POLLO.slice(), adicionales: [], partido: [], cobroPartido: 4000, costoPollo: null };
+  return c;
+}
+function guardarConfig(c) {
+  db.ejecutar("INSERT INTO config (clave, valor) VALUES ('config', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor", [JSON.stringify(c)]);
+}
+function valorConfig(clave, def) {
+  const f = db.uno('SELECT valor FROM config WHERE clave = ?', [clave]);
+  return f ? f.valor : def;
+}
+function ponerValorConfig(clave, valor) {
+  db.ejecutar('INSERT INTO config (clave, valor) VALUES (?, ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor', [clave, String(valor)]);
+}
+
+// ---------- cuentas ----------
+function filaCuenta(local, fecha) {
+  return db.uno('SELECT * FROM cuentas WHERE local = ? AND fecha = ?', [local, fecha]);
+}
+
+/** Llena los valores automáticos: "sobró ayer" (del último día anterior) y lo recibido de otros locales. */
+function aplicarAutos(datos, local, fecha, config) {
+  const autos = {};
+  if (datos.tipo === 'arqueo') return autos;
+  if (!datos.sobroAyer || !datos.sobroAyer.manual) {
+    const prev = db.uno('SELECT fecha, datos FROM cuentas WHERE local = ? AND fecha < ? ORDER BY fecha DESC LIMIT 1', [local.id, fecha]);
+    const valor = prev ? Calculos.sobraParaManana(json(prev.datos)) : null;
+    datos.sobroAyer = { valor, manual: false };
+    autos.sobroAyer = prev ? { desde: prev.fecha } : { desde: null };
+  }
+  if (local.tipo === 'principal' && (!datos.recibido || !datos.recibido.manual)) {
+    const emisores = config.locales.filter((l) => l.enviaA === local.id && l.activo !== false);
+    let total = 0; const de = [];
+    for (const e of emisores) {
+      const f = filaCuenta(e.id, fecha);
+      if (!f) continue;
+      const r = Calculos.calcular(json(f.datos));
+      total += r.llevaTotal || 0;
+      de.push(e.nombre);
+    }
+    datos.recibido = { valor: de.length ? total : null, manual: false };
+    autos.recibido = { de, esperados: emisores.map((e) => e.nombre) };
+  }
+  return autos;
+}
+
+function cargarCuenta(local, fecha, config) {
+  const f = filaCuenta(local.id, fecha);
+  const datos = f ? json(f.datos) : Plantillas.cuentaVacia(config, local);
+  const autos = aplicarAutos(datos, local, fecha, config);
+  return { local: local.id, fecha, datos, guardada: !!f, actualizado: f ? f.actualizado : null, autos, pendientes: Calculos.pendientes(datos) };
+}
+
+function guardarCuenta(local, fecha, datos, config) {
+  aplicarAutos(datos, local, fecha, config);
+  const resumen = Calculos.calcular(datos);
+  const pend = Calculos.pendientes(datos);
+  db.ejecutar(`INSERT INTO cuentas (local, fecha, datos, resumen, pendientes, actualizado) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(local, fecha) DO UPDATE SET datos = excluded.datos, resumen = excluded.resumen, pendientes = excluded.pendientes, actualizado = excluded.actualizado`,
+  [local.id, fecha, JSON.stringify(datos), JSON.stringify(resumen), JSON.stringify(pend), ahora()]);
+  programarRespaldo();
+}
+
+function cuentasDelPeriodo(desde, hasta, config) {
+  const filas = db.todos('SELECT local, fecha FROM cuentas WHERE fecha >= ? AND fecha <= ? ORDER BY fecha', [desde, hasta]);
+  return filas.map((f) => {
+    const local = config.locales.find((l) => l.id === f.local);
+    if (!local) return null;
+    const c = cargarCuenta(local, f.fecha, config);
+    return { local: f.local, fecha: f.fecha, datos: c.datos };
+  }).filter(Boolean);
+}
+
+// ---------- respaldo automático ----------
+let ultimoRespaldo = null;
+let temporizadorRespaldo = null;
+function respaldar() {
+  const config = leerConfig();
+  const nombre = `puntofresco-${fechaLocal()}.sqlite`;
+  const destinos = [DIR_RESPALDOS];
+  if (config.respaldo && config.respaldo.carpeta) destinos.push(config.respaldo.carpeta);
+  const resultado = [];
+  db.guardar();
+  for (const dir of destinos) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.copyFileSync(db.ruta(), path.join(dir, nombre));
+      const viejos = fs.readdirSync(dir).filter((x) => /^puntofresco-\d{4}-\d{2}-\d{2}\.sqlite$/.test(x)).sort().reverse();
+      for (const v of viejos.slice(config.respaldo?.conservar || 30)) fs.unlinkSync(path.join(dir, v));
+      resultado.push({ dir, ok: true });
+    } catch (e) {
+      resultado.push({ dir, ok: false, error: e.message });
+    }
+  }
+  ultimoRespaldo = { fecha: ahora(), resultado };
+  return ultimoRespaldo;
+}
+function programarRespaldo() {
+  clearTimeout(temporizadorRespaldo);
+  temporizadorRespaldo = setTimeout(respaldar, 2 * 60 * 1000);
+}
+
+// ---------- WebSockets ----------
+let wss = null;
+function emitir(tipo, datos, soloPC = false) {
+  if (!wss) return;
+  const msg = JSON.stringify({ tipo, datos });
+  for (const c of wss.clients) {
+    if (c.readyState !== 1) continue;
+    if (soloPC && !c.esPC) continue;
+    c.send(msg);
+  }
+}
+
+// ---------- cola de escaneos ----------
+let procesando = false;
+let reintento = null;
+function filaEscaneo(id) {
+  const f = db.uno('SELECT * FROM escaneos WHERE id = ?', [id]);
+  if (!f) return null;
+  return { id: f.id, local: f.local, fecha: f.fecha, estado: f.estado, resultado: json(f.resultado), error: f.error, intentos: f.intentos, uso: json(f.uso), aplicado: !!f.aplicado, creado: f.creado, procesado: f.procesado };
+}
+function avisarEscaneo(id) {
+  const e = filaEscaneo(id);
+  if (!e) return;
+  emitir('escaneo', { ...e, resultado: undefined, tieneResultado: !!e.resultado });
+}
+
+async function procesarCola() {
+  if (procesando) return;
+  procesando = true;
+  try {
+    for (;;) {
+      const f = db.uno("SELECT id FROM escaneos WHERE estado IN ('pendiente', 'sin_conexion', 'sin_clave') ORDER BY id LIMIT 1");
+      if (!f) break;
+      const e = filaEscaneo(f.id);
+      if (!claude.hayClave()) {
+        db.ejecutar("UPDATE escaneos SET estado = 'sin_clave' WHERE estado IN ('pendiente', 'sin_conexion')");
+        emitir('cola', estadoCola());
+        break;
+      }
+      db.ejecutar("UPDATE escaneos SET estado = 'leyendo', intentos = intentos + 1 WHERE id = ?", [e.id]);
+      avisarEscaneo(e.id);
+      const config = leerConfig();
+      const local = config.locales.find((l) => l.id === e.local) || null;
+      try {
+        const r = await claude.leerHoja(path.join(DIR_ESCANEOS, db.uno('SELECT archivo FROM escaneos WHERE id = ?', [e.id]).archivo), local, local ? Plantillas.preciosDe(config, local.id) : null);
+        let localId = e.local;
+        if (!localId && r.datos.local_escrito) {
+          const Esc = require('../shared/escaneo');
+          const i = Esc.buscarProducto(config.locales, r.datos.local_escrito);
+          if (i >= 0) localId = config.locales[i].id;
+        }
+        db.ejecutar("UPDATE escaneos SET estado = 'listo', resultado = ?, uso = ?, error = NULL, procesado = ?, local = ? WHERE id = ?", [JSON.stringify(r.datos), JSON.stringify(r.uso), ahora(), localId, e.id]);
+      } catch (err) {
+        if (err.codigo === 'sin_clave') {
+          db.ejecutar("UPDATE escaneos SET estado = 'sin_clave' WHERE id = ?", [e.id]);
+          avisarEscaneo(e.id);
+          break;
+        }
+        if (claude.esErrorDeConexion(err)) {
+          db.ejecutar("UPDATE escaneos SET estado = 'sin_conexion', error = ? WHERE id = ?", ['Sin conexión a internet o servicio ocupado. Se reintentará automáticamente.', e.id]);
+          avisarEscaneo(e.id);
+          clearTimeout(reintento);
+          reintento = setTimeout(procesarCola, 60 * 1000);
+          break;
+        }
+        db.ejecutar("UPDATE escaneos SET estado = 'error', error = ? WHERE id = ?", [String(err.message || err), e.id]);
+        console.error('Error leyendo escaneo', e.id, err.message);
+      }
+      avisarEscaneo(e.id);
+    }
+  } finally {
+    procesando = false;
+    emitir('cola', estadoCola());
+  }
+}
+function estadoCola() {
+  const filas = db.todos('SELECT estado, COUNT(*) AS n FROM escaneos WHERE aplicado = 0 GROUP BY estado');
+  const r = {};
+  for (const f of filas) r[f.estado] = f.n;
+  return r;
+}
+
+// ---------- servidor ----------
+function esLocal(req) {
+  const ip = req.socket.remoteAddress || '';
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+function soloPC(req, res, next) {
+  if (esLocal(req)) return next();
+  res.status(403).json({ error: 'Solo disponible desde el PC.' });
+}
+
+async function iniciar(opciones = {}) {
+  const puerto = Number(opciones.puerto || process.env.PORT || 3210);
+  fs.mkdirSync(DIR_ESCANEOS, { recursive: true });
+  await db.abrir(path.join(DATOS, 'puntofresco.sqlite'));
+  if (!db.uno("SELECT valor FROM config WHERE clave = 'config'")) guardarConfig(Plantillas.configPorDefecto());
+  let token = valorConfig('token', null);
+  if (!token) { token = crypto.randomBytes(9).toString('base64url'); ponerValorConfig('token', token); }
+  const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
+  const tokenValido = (t) => typeof t === 'string' && t.length > 0 && crypto.timingSafeEqual(hash(t), hash(token));
+  const soloCelular = (req, res, next) => (tokenValido(req.query.t || req.get('x-token')) || esLocal(req) ? next() : res.status(401).json({ error: 'Código QR vencido. Escanea de nuevo el QR del PC.' }));
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '5mb' }));
+
+  // --- archivos estáticos ---
+  app.use('/shared', express.static(path.join(RAIZ, 'shared')));
+  app.get('/vendor/opencv.js', (req, res) => res.sendFile(path.join(path.dirname(require.resolve('jscanify')), 'opencv.js'), { maxAge: '30d' }));
+  app.get('/vendor/jscanify.js', (req, res) => res.sendFile(path.join(path.dirname(require.resolve('jscanify')), 'jscanify.js'), { maxAge: '30d' }));
+  app.get('/scan', (req, res) => {
+    if (!tokenValido(req.query.t) && !esLocal(req)) return res.status(401).send('<meta name="viewport" content="width=device-width"><p style="font-family:sans-serif;padding:24px">Este enlace venció. Escanea otra vez el código QR que aparece en el PC.</p>');
+    res.sendFile(path.join(RAIZ, 'public', 'scan', 'index.html'));
+  });
+  app.use('/scan', express.static(path.join(RAIZ, 'public', 'scan')));
+  app.use('/', soloPC, express.static(path.join(RAIZ, 'public')));
+
+  // --- API del celular ---
+  app.get('/api/movil/info', soloCelular, (req, res) => {
+    const c = leerConfig();
+    res.json({ negocio: c.negocio, hoy: fechaLocal(), locales: c.locales.filter((l) => l.activo !== false).map((l) => ({ id: l.id, nombre: l.nombre, grupo: l.grupo })) });
+  });
+  app.post('/api/movil/escaneo', soloCelular, express.raw({ type: ['image/jpeg', 'image/*', 'application/octet-stream'], limit: '20mb' }), (req, res) => {
+    if (!req.body || !req.body.length) return res.status(400).json({ error: 'No llegó la foto.' });
+    const config = leerConfig();
+    const localId = req.get('x-local') || '';
+    const local = config.locales.find((l) => l.id === localId) ? localId : null;
+    const fecha = esFecha(req.get('x-fecha')) ? req.get('x-fecha') : fechaLocal();
+    const archivo = `${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
+    fs.writeFileSync(path.join(DIR_ESCANEOS, archivo), req.body);
+    const id = db.ejecutar("INSERT INTO escaneos (local, fecha, archivo, estado, creado) VALUES (?, ?, ?, 'pendiente', ?)", [local, fecha, archivo, ahora()]);
+    avisarEscaneo(id);
+    setImmediate(procesarCola);
+    res.json({ id });
+  });
+  app.get('/api/movil/escaneos', soloCelular, (req, res) => {
+    const ids = String(req.query.ids || '').split(',').map(Number).filter(Boolean).slice(0, 50);
+    res.json(ids.map((id) => { const e = filaEscaneo(id); return e && { id: e.id, estado: e.estado, error: e.error, local: e.local }; }).filter(Boolean));
+  });
+
+  // --- API del PC (solo desde el propio PC) ---
+  const api = express.Router();
+  api.use(soloPC);
+
+  api.get('/estado', (req, res) => {
+    const clave = process.env.ANTHROPIC_API_KEY || '';
+    res.json({ hoy: fechaLocal(), clave: !!clave, claveFin: clave ? clave.slice(-4) : '', modelo: claude.MODELO, cola: estadoCola(), respaldo: ultimoRespaldo, datos: DATOS });
+  });
+  api.get('/config', (req, res) => res.json(leerConfig()));
+  api.put('/config', (req, res) => {
+    const c = req.body;
+    if (!c || !Array.isArray(c.locales) || !c.precios) return res.status(400).json({ error: 'Configuración inválida.' });
+    guardarConfig(c);
+    emitir('config', {}, true);
+    res.json(leerConfig());
+  });
+  api.post('/config/restablecer', (req, res) => { guardarConfig(Plantillas.configPorDefecto()); emitir('config', {}, true); res.json(leerConfig()); });
+
+  api.post('/clave', (req, res) => {
+    const clave = String((req.body && req.body.clave) || '').trim();
+    if (!/^sk-ant-[A-Za-z0-9_\-]{10,}$/.test(clave)) return res.status(400).json({ error: 'La clave no tiene el formato esperado (empieza por sk-ant-).' });
+    let env = fs.existsSync(ARCHIVO_ENV) ? fs.readFileSync(ARCHIVO_ENV, 'utf8') : '';
+    env = /^ANTHROPIC_API_KEY=.*$/m.test(env) ? env.replace(/^ANTHROPIC_API_KEY=.*$/m, `ANTHROPIC_API_KEY=${clave}`) : `${env}${env && !env.endsWith('\n') ? '\n' : ''}ANTHROPIC_API_KEY=${clave}\n`;
+    fs.writeFileSync(ARCHIVO_ENV, env, { mode: 0o600 });
+    process.env.ANTHROPIC_API_KEY = clave;
+    db.ejecutar("UPDATE escaneos SET estado = 'pendiente' WHERE estado = 'sin_clave'");
+    setImmediate(procesarCola);
+    res.json({ ok: true, claveFin: clave.slice(-4) });
+  });
+
+  let ipElegida = null;
+  api.get('/conexion', async (req, res) => res.json({ ...(await red.infoConexion(puerto, token, ipElegida)), token }));
+  api.post('/conexion/ip', async (req, res) => { ipElegida = req.body && req.body.ip; res.json(await red.infoConexion(puerto, token, ipElegida)); });
+  api.post('/conexion/token', async (req, res) => {
+    token = crypto.randomBytes(9).toString('base64url');
+    ponerValorConfig('token', token);
+    res.json(await red.infoConexion(puerto, token, ipElegida));
+  });
+
+  api.get('/dia/:fecha', (req, res) => {
+    const fecha = req.params.fecha;
+    if (!esFecha(fecha)) return res.status(400).json({ error: 'Fecha inválida' });
+    const config = leerConfig();
+    const cuentas = {};
+    for (const l of config.locales.filter((x) => x.activo !== false)) cuentas[l.id] = cargarCuenta(l, fecha, config);
+    const datosDia = Object.fromEntries(Object.entries(cuentas).map(([k, v]) => [k, v.datos]));
+    const notas = db.todos('SELECT * FROM notas WHERE fecha = ? ORDER BY id', [fecha]);
+    res.json({ fecha, cuentas, grupos: Calculos.totalesGrupo(datosDia, config), notas });
+  });
+  api.get('/cuenta/:local/:fecha', (req, res) => {
+    const config = leerConfig();
+    const local = config.locales.find((l) => l.id === req.params.local);
+    if (!local || !esFecha(req.params.fecha)) return res.status(404).json({ error: 'No existe' });
+    res.json(cargarCuenta(local, req.params.fecha, config));
+  });
+  api.put('/cuenta/:local/:fecha', (req, res) => {
+    const config = leerConfig();
+    const local = config.locales.find((l) => l.id === req.params.local);
+    if (!local || !esFecha(req.params.fecha)) return res.status(404).json({ error: 'No existe' });
+    const datos = req.body && req.body.datos;
+    if (!datos || typeof datos !== 'object') return res.status(400).json({ error: 'Faltan datos' });
+    datos.tipo = local.tipo;
+    guardarCuenta(local, req.params.fecha, datos, config);
+    if (Array.isArray(req.body.escaneos)) for (const id of req.body.escaneos) db.ejecutar('UPDATE escaneos SET aplicado = 1 WHERE id = ?', [Number(id)]);
+    emitir('cuenta', { local: local.id, fecha: req.params.fecha }, true);
+    res.json(cargarCuenta(local, req.params.fecha, config));
+  });
+  api.delete('/cuenta/:local/:fecha', (req, res) => {
+    db.ejecutar('DELETE FROM cuentas WHERE local = ? AND fecha = ?', [req.params.local, req.params.fecha]);
+    emitir('cuenta', { local: req.params.local, fecha: req.params.fecha }, true);
+    res.json({ ok: true });
+  });
+
+  api.get('/meses', (req, res) => {
+    res.json(db.todos("SELECT substr(fecha, 1, 7) AS mes, COUNT(DISTINCT fecha) AS dias, COUNT(*) AS cuentas FROM cuentas GROUP BY mes ORDER BY mes DESC"));
+  });
+  api.get('/calendario/:mes', (req, res) => {
+    const mes = req.params.mes;
+    const cuentas = db.todos('SELECT local, fecha, pendientes FROM cuentas WHERE substr(fecha, 1, 7) = ?', [mes]);
+    const notas = db.todos('SELECT fecha, COUNT(*) AS n, SUM(CASE WHEN hecho = 0 THEN 1 ELSE 0 END) AS abiertas FROM notas WHERE substr(fecha, 1, 7) = ? GROUP BY fecha', [mes]);
+    res.json({ cuentas: cuentas.map((c) => ({ local: c.local, fecha: c.fecha, pendientes: json(c.pendientes, []) })), notas });
+  });
+  api.get('/analisis', (req, res) => {
+    const { desde, hasta } = req.query;
+    if (!esFecha(desde) || !esFecha(hasta)) return res.status(400).json({ error: 'Rango inválido' });
+    const config = leerConfig();
+    res.json({ desde, hasta, ...Calculos.analizar(cuentasDelPeriodo(desde, hasta, config), config) });
+  });
+
+  // notas por día
+  api.get('/notas', (req, res) => {
+    const { desde, hasta } = req.query;
+    if (esFecha(desde) && esFecha(hasta)) return res.json(db.todos('SELECT * FROM notas WHERE fecha >= ? AND fecha <= ? ORDER BY fecha DESC, id DESC', [desde, hasta]));
+    res.json(db.todos('SELECT * FROM notas ORDER BY fecha DESC, id DESC LIMIT 200'));
+  });
+  api.post('/notas', (req, res) => {
+    const { fecha, local, texto } = req.body || {};
+    if (!esFecha(fecha) || !String(texto || '').trim()) return res.status(400).json({ error: 'Escribe la nota.' });
+    const id = db.ejecutar('INSERT INTO notas (fecha, local, texto, creado) VALUES (?, ?, ?, ?)', [fecha, local || null, String(texto).trim(), ahora()]);
+    emitir('notas', { fecha }, true);
+    res.json(db.uno('SELECT * FROM notas WHERE id = ?', [id]));
+  });
+  api.put('/notas/:id', (req, res) => {
+    const n = db.uno('SELECT * FROM notas WHERE id = ?', [Number(req.params.id)]);
+    if (!n) return res.status(404).json({ error: 'No existe' });
+    const texto = req.body.texto !== undefined ? String(req.body.texto).trim() : n.texto;
+    const hecho = req.body.hecho !== undefined ? (req.body.hecho ? 1 : 0) : n.hecho;
+    db.ejecutar('UPDATE notas SET texto = ?, hecho = ? WHERE id = ?', [texto, hecho, n.id]);
+    emitir('notas', { fecha: n.fecha }, true);
+    res.json(db.uno('SELECT * FROM notas WHERE id = ?', [n.id]));
+  });
+  api.delete('/notas/:id', (req, res) => {
+    const n = db.uno('SELECT * FROM notas WHERE id = ?', [Number(req.params.id)]);
+    db.ejecutar('DELETE FROM notas WHERE id = ?', [Number(req.params.id)]);
+    if (n) emitir('notas', { fecha: n.fecha }, true);
+    res.json({ ok: true });
+  });
+
+  // escaneos
+  api.get('/escaneos', (req, res) => {
+    const filas = db.todos('SELECT id FROM escaneos ORDER BY id DESC LIMIT 60');
+    res.json(filas.map((f) => { const e = filaEscaneo(f.id); return { ...e, resultado: undefined, tieneResultado: !!e.resultado }; }));
+  });
+  api.get('/escaneos/:id', (req, res) => {
+    const e = filaEscaneo(Number(req.params.id));
+    if (!e) return res.status(404).json({ error: 'No existe' });
+    res.json(e);
+  });
+  api.get('/escaneos/:id/imagen', (req, res) => {
+    const f = db.uno('SELECT archivo FROM escaneos WHERE id = ?', [Number(req.params.id)]);
+    if (!f) return res.status(404).end();
+    res.sendFile(path.join(DIR_ESCANEOS, f.archivo));
+  });
+  api.put('/escaneos/:id', (req, res) => {
+    const e = filaEscaneo(Number(req.params.id));
+    if (!e) return res.status(404).json({ error: 'No existe' });
+    const local = req.body.local !== undefined ? req.body.local : e.local;
+    const fecha = esFecha(req.body.fecha) ? req.body.fecha : e.fecha;
+    const aplicado = req.body.aplicado !== undefined ? (req.body.aplicado ? 1 : 0) : (e.aplicado ? 1 : 0);
+    db.ejecutar('UPDATE escaneos SET local = ?, fecha = ?, aplicado = ? WHERE id = ?', [local, fecha, aplicado, e.id]);
+    avisarEscaneo(e.id);
+    res.json(filaEscaneo(e.id));
+  });
+  api.post('/escaneos/:id/reintentar', (req, res) => {
+    db.ejecutar("UPDATE escaneos SET estado = 'pendiente', error = NULL WHERE id = ?", [Number(req.params.id)]);
+    avisarEscaneo(Number(req.params.id));
+    setImmediate(procesarCola);
+    res.json({ ok: true });
+  });
+  api.delete('/escaneos/:id', (req, res) => {
+    const f = db.uno('SELECT archivo FROM escaneos WHERE id = ?', [Number(req.params.id)]);
+    if (f) { try { fs.unlinkSync(path.join(DIR_ESCANEOS, f.archivo)); } catch { /* ya no está */ } }
+    db.ejecutar('DELETE FROM escaneos WHERE id = ?', [Number(req.params.id)]);
+    emitir('escaneo', { id: Number(req.params.id), borrado: true });
+    res.json({ ok: true });
+  });
+  // Subir una foto desde el PC (ej. foto enviada por WhatsApp).
+  api.post('/escaneos', express.raw({ type: ['image/*', 'application/octet-stream'], limit: '20mb' }), (req, res) => {
+    if (!req.body || !req.body.length) return res.status(400).json({ error: 'No llegó la foto.' });
+    const archivo = `${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
+    fs.writeFileSync(path.join(DIR_ESCANEOS, archivo), req.body);
+    const fecha = esFecha(req.get('x-fecha')) ? req.get('x-fecha') : fechaLocal();
+    const id = db.ejecutar("INSERT INTO escaneos (local, fecha, archivo, estado, creado) VALUES (?, ?, ?, 'pendiente', ?)", [req.get('x-local') || null, fecha, archivo, ahora()]);
+    avisarEscaneo(id);
+    setImmediate(procesarCola);
+    res.json({ id });
+  });
+
+  api.post('/respaldo', (req, res) => res.json(respaldar()));
+
+  app.use('/api', api);
+  app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+    console.error(err);
+    res.status(err.status || 500).json({ error: err.type === 'entity.too.large' ? 'La foto es demasiado grande.' : 'Error interno: ' + err.message });
+  });
+
+  const servidor = http.createServer(app);
+  wss = new WebSocketServer({ server: servidor, path: '/ws' });
+  wss.on('connection', (ws, req) => {
+    const url = new URL(req.url, 'http://x');
+    ws.esPC = esLocal(req);
+    if (!ws.esPC && !tokenValido(url.searchParams.get('t'))) return ws.close(4001, 'token');
+    ws.send(JSON.stringify({ tipo: 'hola', datos: { cola: estadoCola() } }));
+  });
+
+  // La IP puede cambiar (WiFi, zona WiFi del celular, USB): se revisa y se avisa al PC.
+  let ipsAntes = JSON.stringify(red.ipsLocales());
+  setInterval(async () => {
+    const ips = JSON.stringify(red.ipsLocales());
+    if (ips !== ipsAntes) { ipsAntes = ips; emitir('conexion', await red.infoConexion(puerto, token, ipElegida), true); }
+  }, 5000).unref();
+
+  await new Promise((ok, mal) => { servidor.once('error', mal); servidor.listen(puerto, '0.0.0.0', ok); });
+  respaldar();
+  setInterval(() => { if (!ultimoRespaldo || ultimoRespaldo.fecha.slice(0, 10) !== new Date().toISOString().slice(0, 10)) respaldar(); }, 60 * 60 * 1000).unref();
+  db.ejecutar("UPDATE escaneos SET estado = 'pendiente' WHERE estado = 'leyendo'");
+  setImmediate(procesarCola);
+
+  const info = await red.infoConexion(puerto, token, null);
+  console.log(`Punto Fresco listo en http://localhost:${puerto}  ·  celular: ${info.url}`);
+  return { servidor, puerto, cerrar: () => new Promise((ok) => { wss.close(); servidor.close(() => { db.guardar(); ok(); }); }) };
+}
+
+module.exports = { iniciar };
+if (require.main === module) iniciar().catch((e) => { console.error(e); process.exit(1); });

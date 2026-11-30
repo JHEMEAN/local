@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Punto Fresco · Cuentas</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d7261e'/%3E%3Ccircle cx='23' cy='9' r='4' fill='%23ffc21a'/%3E%3Ctext x='7' y='24' font-family='Arial' font-weight='700' font-size='16' fill='white'%3EP%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/shared/plantillas.js"></script>
+  <script src="/shared/calculos.js"></script>
+  <script src="/shared/escaneo.js"></script>
+</head>
+<body>
+  <header class="barra">
+    <div class="marca">
+      <span class="logo" aria-hidden="true"><span class="punto"></span></span>
+      <span class="nombre">Punto <b>Fresco</b></span>
+    </div>
+    <nav class="pestanas" role="tablist" aria-label="Secciones">
+      <button role="tab" data-vista="cuentas" class="activa">Cuentas del día</button>
+      <button role="tab" data-vista="escaneos">Escaneos <span class="contador" id="contador-escaneos" hidden></span></button>
+      <button role="tab" data-vista="analisis">Análisis</button>
+      <button role="tab" data-vista="notas">Notas</button>
+      <button role="tab" data-vista="config">Configuración</button>
+    </nav>
+    <div class="barra-der">
+      <span class="estado-red" id="estado-ws" title="Conexión con el servidor"></span>
+      <button class="btn btn-amarillo" id="btn-conectar" type="button"></button>
+    </div>
+  </header>
+  <main id="vista"></main>
+  <div id="avisos" aria-live="polite"></div>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

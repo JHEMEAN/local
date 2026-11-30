@@ -1,0 +1,230 @@
+/*
+ * Punto Fresco — cálculos de la cuenta diaria (réplica de las fórmulas del Excel).
+ * La IA nunca hace aritmética: todo total sale de aquí.
+ * Se usa en el servidor (Node) y en el navegador (window.Calculos).
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Calculos = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const n = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
+  const tiene = (v) => typeof v === 'number' && isFinite(v);
+  const suma = (arr, f) => (arr || []).reduce((s, x) => s + n(f(x)), 0);
+  const redondear = (v) => Math.round(v);
+
+  function calcularArqueo(a) {
+    const billetes = suma(a.billetes, (b) => n(b.denominacion) * n(b.cantidad));
+    const monedas = suma(a.monedas, (m) => n(m.denominacion) * n(m.cantidad));
+    const contado = billetes + monedas;
+    const base = contado > 0 ? contado : n(a.totalDirecto);
+    const despues = suma(a.ventasDespues, (v) => v.valor);
+    const porDenominacion = {};
+    for (const b of a.billetes || []) porDenominacion[b.denominacion] = n(b.denominacion) * n(b.cantidad);
+    return {
+      billetes, monedas, contado, despues,
+      usaTotalDirecto: contado === 0 && tiene(a.totalDirecto),
+      total: base + despues,
+      porDenominacion,
+    };
+  }
+
+  /**
+   * Calcula todos los totales de una cuenta.
+   * @param {object} c datos de la cuenta (ver Plantillas.cuentaVacia)
+   * @returns {object} resumen con todos los valores calculados
+   */
+  function calcular(c) {
+    if (!c) return null;
+    const arqueo = calcularArqueo(c.arqueo || { billetes: [], monedas: [], ventasDespues: [] });
+    if (c.tipo === 'arqueo') {
+      return { tipo: 'arqueo', arqueo, hayEfectivo: arqueo.total, venta: null, faltaSobra: null, costos: suma(c.costos, (x) => x.valor) };
+    }
+
+    const ent = c.entregados || { filas: [], promedio: {} };
+    const entConPrecio = suma(ent.filas, (f) => n(f.precio) * n(f.cantidad));
+    const entPromedio = n(ent.promedio && ent.promedio.precio) * n(ent.promedio && ent.promedio.cantidad);
+    const pollosEntregados = suma(ent.filas, (f) => f.cantidad) + n(ent.promedio && ent.promedio.cantidad);
+    const totalPollos = entConPrecio + entPromedio;
+    const valorUnitario = pollosEntregados > 0 ? totalPollos / pollosEntregados : 0;
+
+    const totalAdicionales = suma(c.adicionales, (x) => n(x.precio) * n(x.cantidad));
+    const totalTraido = totalPollos + totalAdicionales;
+    const sobroAyer = n(c.sobroAyer && c.sobroAyer.valor);
+    const recibido = c.tipo === 'principal' ? n(c.recibido && c.recibido.valor) : 0;
+    const totalInicio = totalTraido + sobroAyer + recibido;
+
+    const se = c.sobraEnteros || { filas: [] };
+    const sobraEnterosPrecio = suma(se.filas, (f) => n(f.precio) * n(f.cantidad));
+    const sobraEnterosPromedio = n(se.promedioCantidad) * valorUnitario;
+    const sobraEnteros = sobraEnterosPrecio + sobraEnterosPromedio;
+    const pollosSobrantes = suma(se.filas, (f) => f.cantidad) + n(se.promedioCantidad);
+    const sobraPartido = suma(c.sobraPartido, (x) => n(x.precio) * n(x.cantidad));
+    const sobraTotal = sobraEnteros + sobraPartido;
+
+    const pollosPartidos = n(c.partidos && c.partidos.cantidad);
+    const cobroPartidos = pollosPartidos * n(c.partidos && c.partidos.cobro);
+    const llevadoOtros = n(c.llevadoOtros);
+
+    let llevaPartido = 0, llevaEnteros = 0, llevaTotal = 0, sobraManana = sobraTotal;
+    if (c.tipo === 'satelite') {
+      const lp = c.lleva && c.lleva.partido;
+      llevaPartido = tiene(lp) ? lp : sobraPartido; // por defecto se lleva todo lo partido
+      llevaEnteros = n(c.lleva && c.lleva.enteros);
+      llevaTotal = llevaPartido + llevaEnteros;
+      sobraManana = sobraTotal - llevaTotal;
+    }
+
+    const venta = totalInicio - sobraTotal + cobroPartidos - llevadoOtros;
+    const fueraCaja = suma(c.fueraCaja, (x) => x.valor);
+    const adicionalCaja = suma(c.adicionalCaja, (x) => x.valor);
+    const debeHaber = venta - fueraCaja + adicionalCaja;
+    const hayEfectivo = arqueo.total;
+    const faltaSobra = hayEfectivo - debeHaber;
+
+    return {
+      tipo: c.tipo,
+      pollosEntregados, totalPollos: redondear(totalPollos), valorUnitario: redondear(valorUnitario),
+      totalAdicionales, totalTraido: redondear(totalTraido), sobroAyer, recibido, totalInicio: redondear(totalInicio),
+      sobraEnteros: redondear(sobraEnteros), pollosSobrantes, sobraPartido, sobraTotal: redondear(sobraTotal),
+      pollosPartidos, cobroPartidos, llevadoOtros,
+      llevaPartido, llevaEnteros, llevaTotal, sobraManana: redondear(sobraManana),
+      venta: redondear(venta), fueraCaja, adicionalCaja, debeHaber: redondear(debeHaber),
+      arqueo, hayEfectivo, faltaSobra: redondear(faltaSobra),
+      costos: suma(c.costos, (x) => x.valor),
+    };
+  }
+
+  /** Lo que este local deja como "sobró ayer" para el día siguiente. */
+  function sobraParaManana(c) {
+    const r = calcular(c);
+    if (!r || r.tipo === 'arqueo') return null;
+    return r.tipo === 'satelite' ? r.sobraManana : r.sobraTotal;
+  }
+
+  /** Secciones que faltan por llenar (los días pueden guardarse incompletos). */
+  function pendientes(c) {
+    const r = calcular(c);
+    const faltan = [];
+    if (!r) return faltan;
+    if (r.tipo !== 'arqueo') {
+      if (r.pollosEntregados === 0 && r.totalAdicionales === 0) faltan.push('Pollos entregados');
+      const s = c.sobraEnteros || {};
+      const llenoSobra = (s.filas || []).some((f) => tiene(f.cantidad)) || tiene(s.promedioCantidad) || (c.sobraPartido || []).some((x) => tiene(x.cantidad));
+      if (!llenoSobra) faltan.push('Sobra del día');
+      if (!tiene(c.sobroAyer && c.sobroAyer.valor)) faltan.push('Sobró ayer');
+    }
+    const a = c.arqueo || {};
+    const llenoArqueo = (a.billetes || []).some((b) => tiene(b.cantidad)) || (a.monedas || []).some((m) => tiene(m.cantidad)) || tiene(a.totalDirecto);
+    if (!llenoArqueo) faltan.push('Arqueo de caja');
+    return faltan;
+  }
+
+  /** Costo registrado (para ganancia estimada): compras + productos con precio de compra + pollo con costo. */
+  function costoEstimado(c, costoPollo) {
+    if (!c || c.tipo === 'arqueo') return { total: n(c && suma(c.costos, (x) => x.valor)), cubierto: false };
+    const r = calcular(c);
+    let total = r.costos;
+    let cubierto = true;
+    if (tiene(costoPollo)) total += r.pollosEntregados * costoPollo;
+    else if (r.pollosEntregados > 0) cubierto = false;
+    for (const x of c.adicionales || []) {
+      if (!tiene(x.cantidad) || x.cantidad === 0) continue;
+      if (tiene(x.compra)) total += x.compra * x.cantidad; else cubierto = false;
+    }
+    return { total: redondear(total), cubierto };
+  }
+
+  /**
+   * Análisis de un período.
+   * @param {Array<{local, fecha, datos}>} cuentas
+   * @param {object} config
+   */
+  function analizar(cuentas, config) {
+    const locales = config.locales || [];
+    const porLocal = {};
+    for (const l of locales) porLocal[l.id] = { id: l.id, nombre: l.nombre, grupo: l.grupo, tipo: l.tipo, dias: 0, incompletos: 0, venta: 0, faltaSobra: 0, efectivo: 0, pollosEntregados: 0, pollosPartidos: 0, fueraCaja: 0, fiados: 0, nequi: 0, costo: 0, costoCubierto: true };
+    const porDia = {};
+    const productos = {};
+    const conceptos = {};
+    let costoCubierto = true;
+
+    for (const cu of cuentas) {
+      const r = calcular(cu.datos);
+      if (!r) continue;
+      const L = porLocal[cu.local] || (porLocal[cu.local] = { id: cu.local, nombre: cu.local, dias: 0, incompletos: 0, venta: 0, faltaSobra: 0, efectivo: 0, pollosEntregados: 0, pollosPartidos: 0, fueraCaja: 0, fiados: 0, nequi: 0, costo: 0, costoCubierto: true });
+      L.dias++;
+      if (pendientes(cu.datos).length) L.incompletos++;
+      L.efectivo += n(r.hayEfectivo);
+      const d = porDia[cu.fecha] || (porDia[cu.fecha] = { fecha: cu.fecha, venta: 0, faltaSobra: 0, porLocal: {} });
+      if (r.tipo !== 'arqueo') {
+        L.venta += r.venta; L.faltaSobra += r.faltaSobra; L.pollosEntregados += r.pollosEntregados; L.pollosPartidos += r.pollosPartidos; L.fueraCaja += r.fueraCaja;
+        d.venta += r.venta; d.faltaSobra += r.faltaSobra; d.porLocal[cu.local] = r.venta;
+        for (const x of cu.datos.fueraCaja || []) {
+          if (!tiene(x.valor)) continue;
+          const k = (x.concepto || 'Otros').trim().toLowerCase();
+          if (k.startsWith('fiado')) L.fiados += x.valor;
+          else if (k.startsWith('nequi')) L.nequi += x.valor;
+          conceptos[x.concepto || 'Otros'] = (conceptos[x.concepto || 'Otros'] || 0) + x.valor;
+        }
+        const agregar = (x, campo) => {
+          if (!tiene(x.cantidad) || x.cantidad === 0) return;
+          const k = x.nombre;
+          const P = productos[k] || (productos[k] = { nombre: k, traido: 0, valorTraido: 0, sobra: 0, valorSobra: 0, especial: false });
+          P[campo] += x.cantidad; P[campo === 'traido' ? 'valorTraido' : 'valorSobra'] += n(x.precio) * x.cantidad;
+          if (x.especial) P.especial = true;
+        };
+        (cu.datos.adicionales || []).forEach((x) => agregar(x, 'traido'));
+        (cu.datos.sobraPartido || []).forEach((x) => agregar(x, 'sobra'));
+        const pr = (config.precios || {})[cu.local] || {};
+        const co = costoEstimado(cu.datos, pr.costoPollo);
+        L.costo += co.total; if (!co.cubierto) { L.costoCubierto = false; costoCubierto = false; }
+      }
+    }
+
+    const lista = Object.values(porLocal);
+    const grupos = (config.grupos || []).map((g) => {
+      const ls = lista.filter((l) => l.grupo === g.id);
+      return { id: g.id, nombre: g.nombre, venta: suma(ls, (l) => l.venta), efectivo: suma(ls, (l) => l.efectivo), faltaSobra: suma(ls, (l) => l.faltaSobra) };
+    });
+    const venta = suma(lista, (l) => l.venta);
+    const costo = suma(lista, (l) => l.costo);
+    return {
+      venta, costo, ganancia: venta - costo, costoCubierto,
+      faltaSobra: suma(lista, (l) => l.faltaSobra),
+      efectivo: suma(lista, (l) => l.efectivo),
+      pollosEntregados: suma(lista, (l) => l.pollosEntregados),
+      pollosPartidos: suma(lista, (l) => l.pollosPartidos),
+      fiados: suma(lista, (l) => l.fiados),
+      nequi: suma(lista, (l) => l.nequi),
+      dias: Object.keys(porDia).length,
+      incompletos: suma(lista, (l) => l.incompletos),
+      porLocal: lista, grupos,
+      porDia: Object.values(porDia).sort((a, b) => a.fecha.localeCompare(b.fecha)),
+      productos: Object.values(productos).sort((a, b) => b.valorTraido - a.valorTraido),
+      conceptosFueraCaja: conceptos,
+    };
+  }
+
+  /** Totales de efectivo por grupo para un día (lo que en el Excel era "TOTAL LOCAL 1 Y 2"). */
+  function totalesGrupo(cuentasDelDia, config) {
+    return (config.grupos || []).map((g) => {
+      const ls = (config.locales || []).filter((l) => l.grupo === g.id && l.activo !== false);
+      let efectivo = 0, b100y50 = 0, b20y10 = 0, venta = 0, faltaSobra = 0;
+      for (const l of ls) {
+        const c = cuentasDelDia[l.id];
+        if (!c) continue;
+        const r = calcular(c);
+        efectivo += r.hayEfectivo;
+        const pd = r.arqueo.porDenominacion;
+        b100y50 += n(pd[100000]) + n(pd[50000]);
+        b20y10 += n(pd[20000]) + n(pd[10000]);
+        if (r.tipo !== 'arqueo') { venta += r.venta; faltaSobra += r.faltaSobra; }
+      }
+      return { id: g.id, nombre: g.nombre, locales: ls.map((l) => l.nombre), efectivo, b100y50, b20y10, venta, faltaSobra };
+    });
+  }
+
+  return { calcular, calcularArqueo, sobraParaManana, pendientes, costoEstimado, analizar, totalesGrupo, tiene };
+});

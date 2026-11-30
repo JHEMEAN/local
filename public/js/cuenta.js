@@ -1,0 +1,332 @@
+// Editor de la cuenta diaria de un local: casillas ordenadas por secciones, guiado y resumen en vivo.
+import { poner, el, $$, icono, pesos, pesosSigno, numero, leerNumero, leerRuta, ponerRuta, fechaLarga, fechaCorta } from './util.js';
+
+const C = window.Calculos;
+
+/**
+ * @param {object} o
+ * @param {HTMLElement} o.form   contenedor del formulario
+ * @param {HTMLElement} o.panel  contenedor del resumen
+ * @param {object} o.local       local de la configuración
+ * @param {object} o.cuenta      respuesta de /api/cuenta (datos, autos, guardada…)
+ * @param {object} o.config
+ * @param {object} [o.revision]  { marcas, avisos, validacion } cuando se revisa un escaneo
+ * @param {Function} o.alCambiar se llama cuando cambia algo (para marcar "sin guardar")
+ * @param {Function} o.alGuardar
+ */
+export function crearEditor(o) {
+  const datos = o.cuenta.datos;
+  const tipo = datos.tipo;
+  const marcas = (o.revision && o.revision.marcas) || {};
+  const autoSobro = datos.sobroAyer && !datos.sobroAyer.manual ? datos.sobroAyer.valor : null;
+  const autoRecibido = datos.recibido && !datos.recibido.manual ? datos.recibido.valor : null;
+  let ultimo = null;
+
+  // ---------- casillas ----------
+  function casilla(ruta, clase = 'pesos', extra = {}) {
+    const v = leerRuta(datos, ruta);
+    const inp = el('input.c', {
+      type: 'text', inputmode: clase === 'texto' ? 'text' : 'decimal', autocomplete: 'off', spellcheck: false,
+      value: clase === 'texto' ? (v ?? '') : numero(v),
+      dataset: { ruta, clase },
+      placeholder: extra.placeholder || '',
+      'aria-label': extra.etiqueta || ruta,
+      class: clase + (marcas[ruta] ? ` ia conf-${marcas[ruta]}` : ''),
+      readOnly: !!extra.soloLectura,
+    });
+    if (marcas[ruta]) inp.title = marcas[ruta] === 'baja' ? 'La IA no está segura de este dato: revísalo con la foto' : marcas[ruta] === 'media' ? 'Leído por la IA con algo de duda' : 'Leído por la IA';
+    inp.addEventListener('input', () => {
+      const valor = clase === 'texto' ? inp.value : leerNumero(inp.value);
+      inp.classList.toggle('invalido', Number.isNaN(valor));
+      if (Number.isNaN(valor)) return;
+      ponerRuta(datos, ruta, valor);
+      inp.classList.remove('conf-baja', 'conf-media');
+      if (extra.alEscribir) extra.alEscribir(valor);
+      cambio();
+    });
+    inp.addEventListener('focus', () => { inp.classList.remove('siguiente'); requestAnimationFrame(() => inp.select()); });
+    inp.addEventListener('blur', () => {
+      if (clase !== 'texto') { const v2 = leerRuta(datos, ruta); if (!inp.classList.contains('invalido')) inp.value = numero(v2); }
+      if (inp.value.trim() !== '') marcarSiguiente(inp);
+    });
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const sig = marcarSiguiente(inp);
+        if (sig) sig.focus();
+      }
+    });
+    return inp;
+  }
+
+  const total = (calc, clase = '') => el('span.total' + (clase ? '.' + clase : ''), { dataset: { calc } }, '—');
+  const totalFila = (ruta, campoPrecio = 'precio') => el('span.total-fila', { dataset: { fila: ruta, precio: campoPrecio } }, '');
+
+  function seccion(num, titulo, ayuda, calc, ...contenido) {
+    return el('section.tarjeta.seccion', { dataset: { num } },
+      el('header.sec-cab',
+        el('span.sec-num', String(num)),
+        el('div.sec-tit', el('h3', titulo), ayuda ? el('p.ayuda', ayuda) : null),
+        calc ? total(calc, 'grande') : null),
+      el('div.sec-cuerpo', contenido));
+  }
+
+  function tablaPrecios(base, filas, etiqueta) {
+    return el('div.tabla.t-precio',
+      el('div.fila.cab', el('span', 'Precio'), el('span', 'Cantidad'), el('span.der', 'Total')),
+      filas.map((f, i) => el('div.fila',
+        casilla(`${base}.${i}.precio`, 'pesos', { etiqueta: `Precio ${etiqueta}` }),
+        casilla(`${base}.${i}.cantidad`, 'cant', { etiqueta: `Cantidad de ${etiqueta} a ${numero(f.precio)}` }),
+        totalFila(`${base}.${i}`))),
+      el('button.btn.btn-texto', { type: 'button', onclick: () => { filas.push({ precio: null, cantidad: null }); redibujar(`${base}.${filas.length - 1}.precio`); } }, icono('mas'), 'Agregar otro precio'));
+  }
+
+  function tablaProductos(base, filas, conCompra) {
+    return el('div.tabla.t-prod',
+      el('div.fila.cab', el('span', 'Producto'), el('span', 'Precio'), el('span', 'Cantidad'), el('span.der', 'Total'), el('span')),
+      filas.map((f, i) => [
+        el('div.fila' + (f.especial ? '.especial' : ''),
+          el('span.prod',
+            f.especial ? el('span.insignia', { title: 'Producto especial / de temporada' }, icono('estrella')) : null,
+            f.nuevo ? casilla(`${base}.${i}.nombre`, 'texto', { placeholder: 'Nombre del producto', etiqueta: 'Nombre del producto' }) : el('span.nombre', f.nombre)),
+          casilla(`${base}.${i}.precio`, 'pesos', { etiqueta: `Precio de ${f.nombre || 'producto'}` }),
+          casilla(`${base}.${i}.cantidad`, 'cant', { etiqueta: `Cantidad de ${f.nombre || 'producto'}` }),
+          totalFila(`${base}.${i}`),
+          el('button.btn-icono', { type: 'button', title: 'Quitar de esta cuenta', 'aria-label': `Quitar ${f.nombre}`, onclick: () => { filas.splice(i, 1); redibujar(); cambio(); } }, icono('basura'))),
+        conCompra && f.especial ? el('div.fila.sub',
+          el('span.ayuda', 'Precio de compra (para la ganancia)'),
+          casilla(`${base}.${i}.compra`, 'pesos', { etiqueta: `Precio de compra de ${f.nombre}`, placeholder: 'Compra' }),
+          el('span'), el('span'), el('span')) : null,
+      ]),
+      el('div.acciones-fila',
+        el('button.btn.btn-texto', { type: 'button', onclick: () => { filas.push({ nombre: '', precio: null, compra: null, especial: false, cantidad: null, nuevo: true }); redibujar(`${base}.${filas.length - 1}.nombre`); } }, icono('mas'), 'Agregar producto'),
+        conCompra ? el('button.btn.btn-texto', { type: 'button', onclick: () => { filas.push({ nombre: '', precio: null, compra: null, especial: true, cantidad: null, nuevo: true }); redibujar(`${base}.${filas.length - 1}.nombre`); } }, icono('estrella'), 'Agregar producto especial') : null));
+  }
+
+  function tablaConceptos(base, filas, textoAgregar) {
+    return el('div.tabla.t-concepto',
+      filas.map((f, i) => el('div.fila',
+        casilla(`${base}.${i}.concepto`, 'texto', { etiqueta: 'Concepto', placeholder: 'Concepto' }),
+        casilla(`${base}.${i}.valor`, 'pesos', { etiqueta: `Valor de ${f.concepto}` }),
+        el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', title: 'Quitar', onclick: () => { filas.splice(i, 1); redibujar(); cambio(); } }, icono('basura')))),
+      el('button.btn.btn-texto', { type: 'button', onclick: () => { filas.push({ concepto: '', valor: null }); redibujar(`${base}.${filas.length - 1}.concepto`); } }, icono('mas'), textoAgregar));
+  }
+
+  function valorAuto(ruta, titulo, autoInfo, autoValor) {
+    const obj = leerRuta(datos, ruta.replace(/\.valor$/, ''));
+    const manual = obj && obj.manual;
+    const caja = el('div.auto' + (manual ? '.manual' : ''));
+    const inp = casilla(ruta, 'pesos', { etiqueta: titulo, soloLectura: !manual, placeholder: manual ? 'Escribe el valor' : 'Sin dato' });
+    if (!manual) inp.classList.add('calculado');
+    caja.append(
+      el('label.etq', titulo),
+      inp,
+      el('div.auto-info',
+        manual ? el('span', icono('lapiz'), 'Escrito a mano') : el('span', icono('recargar'), autoInfo),
+        el('button.btn.btn-texto', { type: 'button', onclick: () => {
+          obj.manual = !manual;
+          if (!obj.manual) obj.valor = ruta.startsWith('sobro') ? autoSobro : autoRecibido;
+          redibujar(obj.manual ? ruta : null); cambio();
+        } }, manual ? 'Volver a automático' : 'Corregir')));
+    return caja;
+  }
+
+  // ---------- secciones por tipo de local ----------
+  function construir() {
+    const partes = [];
+    let k = 1;
+    if (tipo !== 'arqueo') {
+      const ent = datos.entregados;
+      partes.push(seccion(k++, 'Pollos entregados al local', 'Cantidad de pollos enteros por precio.', 'totalPollos',
+        tablaPrecios('entregados.filas', ent.filas, 'pollo entregado'),
+        el('div.sub-bloque',
+          el('h4', 'Con promedio ', el('span.opcional', 'opcional')),
+          el('p.ayuda', 'Si la cuenta se saca con un precio promedio: escribe el promedio aproximado y la cantidad de pollos traídos.'),
+          el('div.par',
+            el('label', el('span.etq', 'Precio promedio'), casilla('entregados.promedio.precio', 'pesos', { etiqueta: 'Precio promedio' })),
+            el('label', el('span.etq', 'Cantidad de pollos'), casilla('entregados.promedio.cantidad', 'cant', { etiqueta: 'Cantidad con promedio' })),
+            el('div.mini-total', el('span.etq', 'Valor unitario'), total('valorUnitario'))))));
+
+      partes.push(seccion(k++, tipo === 'principal' ? 'Adicionales traídos hoy' : 'Partido y adicionales que se llevaron', tipo === 'principal' ? 'Piezas, pescado y otros productos que llegaron hoy.' : 'Llenar solo si se llevó pollo partido u otros productos al local.', 'totalAdicionales',
+        tablaProductos('adicionales', datos.adicionales, true)));
+
+      const antes = [];
+      const info = o.cuenta.autos || {};
+      antes.push(valorAuto('sobroAyer.valor', 'Sobró ayer', info.sobroAyer && info.sobroAyer.desde ? `Automático · de la cuenta del ${fechaLarga(info.sobroAyer.desde)}` : 'Automático · no hay cuenta del día anterior', autoSobro));
+      if (tipo === 'principal') {
+        const r = info.recibido || {};
+        const texto = (r.esperados || []).length ? (r.de || []).length ? `Automático · lo que mandó ${r.de.join(' y ')}` : `Automático · esperando la cuenta de ${r.esperados.join(' y ')}` : 'Ningún local está configurado para enviar aquí';
+        antes.push(valorAuto('recibido.valor', 'Llegó de otros locales', texto, autoRecibido));
+      }
+      partes.push(seccion(k++, 'Lo que ya había', 'Estos valores se llenan solos con las otras cuentas. Corrígelos solo si es necesario.', 'totalInicio', el('div.par', antes)));
+
+      partes.push(seccion(k++, 'Sobra de pollos enteros', 'Pollos enteros que quedaron hoy.', 'sobraEnteros',
+        tablaPrecios('sobraEnteros.filas', datos.sobraEnteros.filas, 'pollo sobrante'),
+        el('div.sub-bloque',
+          el('h4', 'Sobra con promedio ', el('span.opcional', 'opcional')),
+          el('div.par',
+            el('label', el('span.etq', 'Cantidad de pollos'), casilla('sobraEnteros.promedioCantidad', 'cant', { etiqueta: 'Sobra de pollos con promedio' })),
+            el('div.mini-total', el('span.etq', '× valor unitario'), total('valorUnitario'))))));
+
+      partes.push(seccion(k++, 'Sobra partido', 'Piezas y productos que quedaron.', 'sobraPartido',
+        tablaProductos('sobraPartido', datos.sobraPartido, false)));
+
+      const movs = [
+        el('label', el('span.etq', 'Pollos partidos hoy'), casilla('partidos.cantidad', 'cant', { etiqueta: 'Pollos partidos hoy', placeholder: 'Ej. 3,5' })),
+        el('label', el('span.etq', 'Cobro por partir'), casilla('partidos.cobro', 'pesos', { etiqueta: 'Cobro por partir cada pollo' })),
+        el('div.mini-total', el('span.etq', 'Cobro de partidos'), total('cobroPartidos')),
+      ];
+      const lleva = tipo === 'satelite' ? el('div.sub-bloque',
+        el('h4', 'Lo que se lleva al local principal'),
+        el('div.par',
+          el('label', el('span.etq', 'Lleva partido'), casilla('lleva.partido', 'pesos', { etiqueta: 'Lleva partido', placeholder: 'Todo lo partido' })),
+          el('label', el('span.etq', 'Lleva pollos enteros'), casilla('lleva.enteros', 'pesos', { etiqueta: 'Lleva pollos enteros' })),
+          el('div.mini-total', el('span.etq', 'Total lleva'), total('llevaTotal')),
+          el('div.mini-total', el('span.etq', 'Sobra para mañana'), total('sobraManana')))) : null;
+      partes.push(seccion(k++, 'Partidos y traslados', 'Los partidos a lo largo cuentan 0,5 (ej. 3,5).', null,
+        el('div.par', movs),
+        el('div.par', el('label.ancho', el('span.etq', 'Efectivo de pollos y otros llevados a otros locales sin vender'), casilla('llevadoOtros', 'pesos', { etiqueta: 'Llevado a otros locales' })) ),
+        lleva));
+
+      partes.push(seccion(k++, 'Ventas que no están en caja', 'Dinero sacado de caja: Nequi, fiados y otros.', 'fueraCaja',
+        tablaConceptos('fueraCaja', datos.fueraCaja, 'Agregar otro'),
+        el('div.sub-bloque',
+          el('h4', 'Dinero adicional que debe haber'),
+          el('p.ayuda', 'Pagos de fiados, adelantos y otros ingresos que no son ventas del día.'),
+          tablaConceptos('adicionalCaja', datos.adicionalCaja, 'Agregar otro'))));
+    }
+
+    const a = datos.arqueo;
+    partes.push(seccion(k++, 'Arqueo de caja', 'Cuenta los billetes y monedas. Si se contó de otra forma, escribe el total contado abajo.', 'hayEfectivo',
+      el('div.dos-col',
+        el('div', el('h4', 'Billetes'), el('div.tabla.t-denom',
+          a.billetes.map((b, i) => el('div.fila', el('span.denom', pesos(b.denominacion)), casilla(`arqueo.billetes.${i}.cantidad`, 'cant', { etiqueta: `Billetes de ${numero(b.denominacion)}` }), totalFila(`arqueo.billetes.${i}`, 'denominacion'))))),
+        el('div', el('h4', 'Monedas'), el('div.tabla.t-denom',
+          a.monedas.map((m, i) => el('div.fila', el('span.denom', pesos(m.denominacion)), casilla(`arqueo.monedas.${i}.cantidad`, 'cant', { etiqueta: `Monedas de ${numero(m.denominacion)}` }), totalFila(`arqueo.monedas.${i}`, 'denominacion')))))),
+      el('div.par',
+        el('label', el('span.etq', 'O total contado sin arqueo'), casilla('arqueo.totalDirecto', 'pesos', { etiqueta: 'Total contado sin arqueo' })),
+        el('div.mini-total', el('span.etq', 'Billetes + monedas'), total('arqueo.contado'))),
+      el('div.sub-bloque',
+        el('h4', 'Ventas después de contar'),
+        el('p.ayuda', 'No olvides quitar de la sobra lo que se vendió después de apuntar.'),
+        el('div.tabla.t-simple',
+          a.ventasDespues.map((v, i) => el('div.fila', casilla(`arqueo.ventasDespues.${i}.valor`, 'pesos', { etiqueta: `Venta después de contar ${i + 1}` })))),
+        el('button.btn.btn-texto', { type: 'button', onclick: () => { a.ventasDespues.push({ valor: null }); redibujar(`arqueo.ventasDespues.${a.ventasDespues.length - 1}.valor`); } }, icono('mas'), 'Agregar venta'))));
+
+    partes.push(seccion(k++, 'Compras y costos', 'Para la contabilidad mensual (ej. compra de pescado).', 'costos',
+      tablaConceptos('costos', datos.costos || (datos.costos = []), 'Agregar costo')));
+    return partes;
+  }
+
+  // ---------- guiado: la casilla siguiente se resalta ----------
+  function casillas() { return $$('input.c', o.form).filter((i) => !i.readOnly && i.offsetParent !== null); }
+  function marcarSiguiente(actual) {
+    const lista = casillas();
+    for (const i of lista) i.classList.remove('siguiente');
+    const idx = lista.indexOf(actual);
+    const sig = lista[idx + 1] || null;
+    if (sig) {
+      sig.classList.add('siguiente');
+      const r = sig.getBoundingClientRect();
+      if (r.bottom > window.innerHeight - 40 || r.top < 120) sig.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    return sig;
+  }
+  function marcarInicio() {
+    const lista = casillas();
+    const primera = lista.find((i) => i.classList.contains('conf-baja')) || lista.find((i) => i.value.trim() === '' && i.dataset.clase !== 'texto') || lista[0];
+    if (primera) primera.classList.add('siguiente');
+  }
+
+  // ---------- cálculos en vivo ----------
+  function actualizar() {
+    const r = C.calcular(datos);
+    for (const s of $$('[data-calc]', o.form)) {
+      const v = leerRuta(r, s.dataset.calc);
+      s.textContent = typeof v === 'number' ? pesos(v) : '—';
+      s.classList.toggle('cero', !v);
+    }
+    for (const s of $$('[data-fila]', o.form)) {
+      const f = leerRuta(datos, s.dataset.fila);
+      const v = f ? (Number(f[s.dataset.precio]) || 0) * (Number(f.cantidad) || 0) : 0;
+      s.textContent = v ? pesos(v) : '';
+    }
+    for (const s of $$('section.seccion', o.form)) {
+      const llena = $$('input.c', s).some((i) => i.value.trim() !== '' && !i.readOnly && i.dataset.clase !== 'texto' && !/\.precio$|\.cobro$/.test(i.dataset.ruta));
+      s.classList.toggle('llena', llena);
+    }
+    const ph = $$('input.c[data-ruta="lleva.partido"]', o.form)[0];
+    if (ph) ph.placeholder = `Todo lo partido: ${pesos(r.sobraPartido)}`;
+    dibujarPanel(r);
+  }
+
+  function linea(texto, valor, clase = '') { return el('div.linea' + (clase ? '.' + clase : ''), el('span', texto), el('span.v', valor)); }
+  function dibujarPanel(r) {
+    const pend = C.pendientes(datos);
+    const fs = r.faltaSobra;
+    const sinArqueo = pend.includes('Arqueo de caja');
+    const estadoCaja = r.tipo === 'arqueo' ? null : sinArqueo ? ['pendiente', 'Falta contar la caja', icono('reloj')] : fs === 0 ? ['cuadra', 'Cuadra la caja', icono('check')] : fs > 0 ? ['sobra', `Sobran ${pesos(fs)}`, icono('mas')] : ['falta', `Faltan ${pesos(-fs)}`, icono('alerta')];
+    const revision = o.revision;
+    poner(o.panel, 
+      revision ? panelRevision(revision) : null,
+      el('div.tarjeta.resumen',
+        el('div.res-cab', el('span.etq', r.tipo === 'arqueo' ? 'Total en efectivo' : 'Venta del día'), el('strong.cifra', pesos(r.tipo === 'arqueo' ? r.hayEfectivo : r.venta))),
+        estadoCaja ? el('div.caja-estado.' + estadoCaja[0], estadoCaja[2], estadoCaja[1]) : null,
+        r.tipo === 'arqueo' ? [
+          linea('Billetes', pesos(r.arqueo.billetes)), linea('Monedas', pesos(r.arqueo.monedas)), linea('Ventas después de contar', pesos(r.arqueo.despues)),
+        ] : [
+          linea('Total traído hoy', pesos(r.totalTraido)),
+          linea('+ Sobró ayer', pesos(r.sobroAyer)),
+          r.tipo === 'principal' ? linea('+ Llegó de otros locales', pesos(r.recibido)) : null,
+          linea('= Total inicial', pesos(r.totalInicio), 'fuerte'),
+          linea('− Sobra hoy', pesos(r.sobraTotal)),
+          linea('+ Cobro de partidos', pesos(r.cobroPartidos)),
+          r.llevadoOtros ? linea('− Llevado a otros locales', pesos(r.llevadoOtros)) : null,
+          linea('= Venta del día', pesos(r.venta), 'fuerte'),
+          el('hr'),
+          linea('− Ventas fuera de caja', pesos(r.fueraCaja)),
+          linea('+ Dinero adicional', pesos(r.adicionalCaja)),
+          linea('Debe haber en efectivo', pesos(r.debeHaber), 'fuerte'),
+          linea('Hay en efectivo', pesos(r.hayEfectivo), 'fuerte'),
+          r.tipo === 'satelite' ? [el('hr'), linea('Lleva al principal', pesos(r.llevaTotal)), linea('Sobra para mañana', pesos(r.sobraManana))] : null,
+        ],
+        pend.length ? el('div.pendientes', el('span.etq', 'Faltan datos'), el('div.chips', pend.map((p) => el('span.chip', p)))) : el('div.pendientes.ok', icono('check'), 'Todos los datos principales están llenos'),
+        el('button.btn.btn-rojo.btn-bloque', { type: 'button', onclick: () => o.alGuardar() }, icono('guardar'), revision ? 'Confirmar y guardar' : 'Guardar cuenta'),
+        el('p.ayuda.centro', o.cuenta.guardada ? `Guardada · ${new Date(o.cuenta.actualizado).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' })}` : 'Aún no se ha guardado')));
+  }
+
+  function panelRevision(rev) {
+    const val = rev.validacion || [];
+    return el('div.tarjeta.revision',
+      el('div.rev-cab', icono('ia'), el('strong', 'Revisión del escaneo'), el('button.btn.btn-texto', { type: 'button', onclick: () => o.alDescartar && o.alDescartar() }, 'Descartar')),
+      el('a.rev-foto', { href: rev.imagen, target: '_blank', title: 'Abrir la foto en grande' }, el('img', { src: rev.imagen, alt: 'Foto de la hoja escaneada' })),
+      el('div.leyenda', el('span.muestra.ia'), 'Leído por la IA', el('span.muestra.conf-baja'), 'Revisar: dudoso'),
+      val.length ? el('div.validacion', el('span.etq', 'Totales escritos en la hoja'),
+        val.map((v) => el('div.linea.' + (v.cuadra ? 'ok' : 'mal'), el('span', icono(v.cuadra ? 'check' : 'alerta'), v.concepto), el('span.v', (v.concepto === "Falta o sobra" ? pesosSigno : pesos)(v.calculado) + (v.cuadra ? "" : ` · hoja: ${pesos(v.escrito)}`))))) : null,
+      (rev.avisos || []).length ? el('ul.avisos-rev', rev.avisos.map((a) => el('li', a))) : null,
+      rev.observaciones ? el('p.ayuda', icono('nota'), ' ', rev.observaciones) : null);
+  }
+
+  function cambio() { actualizar(); o.alCambiar && o.alCambiar(); }
+
+  function redibujar(enfocar) {
+    const y = window.scrollY;
+    poner(o.form, ...construir());
+    actualizar();
+    window.scrollTo(0, y);
+    if (enfocar) {
+      const i = o.form.querySelector(`input.c[data-ruta="${enfocar}"]`);
+      if (i) { i.focus(); }
+    } else marcarInicio();
+  }
+
+  redibujar();
+  return {
+    datos: () => datos,
+    resumen: () => C.calcular(datos),
+    enfocarPrimera: () => { const i = o.form.querySelector('input.c.siguiente') || casillas()[0]; if (i) i.focus(); },
+    ultimo: () => ultimo,
+  };
+}
+
+export { fechaCorta, pesosSigno };

@@ -1,0 +1,141 @@
+// Configuración: clave de la API, locales y grupos, precios por local, caja y respaldo.
+import { poner, el, icono, api, aviso, confirmar, leerNumero, numero, pesos, clonar } from './util.js';
+
+let localPrecios = null;
+
+export async function mostrar(v, app) {
+  const cfg = clonar(await app.cargarConfig());
+  app.estado = await api('/estado');
+  localPrecios = localPrecios && cfg.precios[localPrecios] ? localPrecios : cfg.locales[0].id;
+  let sucio = false;
+  const marcar = () => { sucio = true; barra.classList.add('visible'); };
+
+  const guardar = async () => {
+    try {
+      app.config = await api('/config', { method: 'PUT', body: cfg });
+      sucio = false; barra.classList.remove('visible');
+      aviso('Configuración guardada. Las cuentas nuevas usan estos precios.', 'ok');
+      app.dia = null;
+    } catch (e) { aviso('No se pudo guardar: ' + e.message, 'error'); }
+  };
+  const barra = el('div.barra-guardar', el('span', 'Hay cambios sin guardar'), el('button.btn.btn-rojo', { type: 'button', onclick: guardar }, icono('guardar'), 'Guardar configuración'));
+
+  const num = (obj, campo, opciones = {}) => el('input.c.pesos', {
+    type: 'text', inputmode: 'decimal', value: obj[campo] == null ? '' : numero(obj[campo]), placeholder: opciones.placeholder || '', 'aria-label': opciones.etiqueta || campo,
+    oninput: (e) => { const x = leerNumero(e.target.value); if (!Number.isNaN(x)) { obj[campo] = x; marcar(); } },
+    onblur: (e) => { e.target.value = obj[campo] == null ? '' : numero(obj[campo]); },
+  });
+  const txt = (obj, campo, etiqueta) => el('input.c.texto', { type: 'text', value: obj[campo] || '', 'aria-label': etiqueta || campo, oninput: (e) => { obj[campo] = e.target.value; marcar(); } });
+
+  const redibujar = () => { const y = window.scrollY; dibujar(); window.scrollTo(0, y); };
+
+  function dibujar() {
+    const precios = cfg.precios[localPrecios] || (cfg.precios[localPrecios] = { pollos: [], adicionales: [], partido: [], cobroPartido: 4000, costoPollo: null });
+    const localSel = cfg.locales.find((l) => l.id === localPrecios);
+    poner(v, el('div.pagina.config',
+      el('div.pagina-cab', el('div', el('h1', 'Configuración'), el('p.ayuda', 'Los cambios de precios se aplican a las cuentas nuevas. En cada cuenta del día también se pueden cambiar los precios.'))),
+
+      el('section.tarjeta',
+        el('div.tarjeta-cab', el('h2', 'Lectura de fotos con IA')),
+        app.estado.clave
+          ? el('p.estado-ok', icono('check'), `Clave configurada (termina en …${app.estado.claveFin}). Modelo: ${app.estado.modelo}.`)
+          : el('p.alerta-caja', icono('candado'), 'Falta la clave de la API de Claude. Sin ella las fotos quedan en cola; las cuentas se pueden llenar a mano.'),
+        el('form.fila-acciones', { onsubmit: async (e) => {
+          e.preventDefault();
+          const inp = e.target.querySelector('input');
+          try { await api('/clave', { method: 'POST', body: { clave: inp.value } }); aviso('Clave guardada en el PC. Se procesan las fotos en cola.', 'ok'); mostrar(v, app); } catch (er) { aviso(er.message, 'error'); }
+        } }, el('input.c.texto', { type: 'password', placeholder: 'sk-ant-…', autocomplete: 'off', 'aria-label': 'Clave de la API' }), el('button.btn', { type: 'submit' }, icono('candado'), app.estado.clave ? 'Cambiar clave' : 'Guardar clave')),
+        el('p.ayuda', 'La clave se guarda solo en este PC (archivo .env) y nunca se envía al celular.')),
+
+      el('section.tarjeta',
+        el('div.tarjeta-cab', el('h2', 'Locales y grupos')),
+        el('div.tabla-scroll', el('table.datos.editable',
+          el('thead', el('tr', ['Local', 'Tipo', 'Grupo', 'Le envía a', 'Activo'].map((h) => el('th', h)))),
+          el('tbody', cfg.locales.map((l) => el('tr',
+            el('td', txt(l, 'nombre', 'Nombre del local')),
+            el('td', el('select', { onchange: (e) => { l.tipo = e.target.value; marcar(); redibujar(); } },
+              [['principal', 'Principal (recibe de otros)'], ['satelite', 'Satélite (envía al principal)'], ['arqueo', 'Solo arqueo de caja']].map(([k, t]) => el('option', { value: k, selected: l.tipo === k }, t)))),
+            el('td', el('select', { onchange: (e) => { l.grupo = e.target.value; marcar(); } }, cfg.grupos.map((g) => el('option', { value: g.id, selected: l.grupo === g.id }, g.nombre)))),
+            el('td', l.tipo === 'satelite' ? el('select', { onchange: (e) => { l.enviaA = e.target.value || null; marcar(); } },
+              el('option', { value: '' }, 'Ninguno (pendiente)'), cfg.locales.filter((x) => x.tipo === 'principal').map((x) => el('option', { value: x.id, selected: l.enviaA === x.id }, x.nombre))) : el('span.ayuda', '—')),
+            el('td', el('input', { type: 'checkbox', checked: l.activo !== false, 'aria-label': 'Activo', onchange: (e) => { l.activo = e.target.checked; marcar(); } }))))))),
+        el('div.fila-acciones',
+          el('button.btn.btn-texto', { type: 'button', onclick: () => {
+            const nombre = prompt('Nombre del nuevo local');
+            if (!nombre) return;
+            const id = nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Date.now().toString(36).slice(-3);
+            cfg.locales.push({ id, nombre, tipo: 'satelite', grupo: cfg.grupos[0].id, activo: true, enviaA: null });
+            cfg.precios[id] = clonar(cfg.precios[cfg.locales[1] ? cfg.locales[1].id : cfg.locales[0].id]);
+            marcar(); redibujar();
+          } }, icono('mas'), 'Agregar local')),
+        el('h3', 'Grupos'),
+        el('div.lista-grupos', cfg.grupos.map((g) => el('label.campo', el('span.etq', 'Nombre del grupo'), txt(g, 'nombre', 'Nombre del grupo')))),
+        el('p.ayuda', 'El efectivo total se suma por grupo (antes "Total local 1 y 2").')),
+
+      el('section.tarjeta',
+        el('div.tarjeta-cab', el('h2', 'Precios por local'),
+          el('select', { 'aria-label': 'Local', onchange: (e) => { localPrecios = e.target.value; redibujar(); } }, cfg.locales.map((l) => el('option', { value: l.id, selected: l.id === localPrecios }, l.nombre)))),
+        localSel && localSel.tipo === 'arqueo' ? el('p.ayuda', 'Este local solo lleva arqueo de caja (temporal, hasta la facturación electrónica).') : [
+          el('h3', 'Precios de pollo entero'),
+          el('div.chips-edit', precios.pollos.map((p, i) => el('span.chip-edit',
+            el('input.c.pesos', { type: 'text', inputmode: 'decimal', value: numero(p), 'aria-label': 'Precio de pollo', oninput: (e) => { const x = leerNumero(e.target.value); if (x) { precios.pollos[i] = x; marcar(); } } }),
+            el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar precio', onclick: () => { precios.pollos.splice(i, 1); marcar(); redibujar(); } }, icono('cerrar')))),
+          el('button.btn.btn-texto', { type: 'button', onclick: () => { precios.pollos.push((precios.pollos[precios.pollos.length - 1] || 20000) + 1000); marcar(); redibujar(); } }, icono('mas'), 'Precio')),
+          el('div.par',
+            el('label', el('span.etq', 'Cobro por partir un pollo'), num(precios, 'cobroPartido', { etiqueta: 'Cobro por partir' })),
+            el('label', el('span.etq', 'Costo de compra por pollo (para la ganancia)'), num(precios, 'costoPollo', { etiqueta: 'Costo por pollo', placeholder: 'Opcional' }))),
+          el('h3', localSel && localSel.tipo === 'principal' ? 'Adicionales que llegan' : 'Partido y adicionales que se llevan'),
+          tablaProductos(precios.adicionales, true),
+          el('h3', 'Piezas de sobra partido'),
+          tablaProductos(precios.partido, false),
+          el('div.fila-acciones', el('span.ayuda', 'Copiar precios desde:'), cfg.locales.filter((l) => l.id !== localPrecios && l.tipo !== 'arqueo').map((l) => el('button.btn.btn-mini', { type: 'button', onclick: async () => {
+            if (!(await confirmar(`Se reemplazan los precios de ${localSel.nombre} por los de ${l.nombre}.`, 'Copiar'))) return;
+            cfg.precios[localPrecios] = clonar(cfg.precios[l.id]); marcar(); redibujar();
+          } }, l.nombre))),
+        ]),
+
+      el('section.tarjeta',
+        el('div.tarjeta-cab', el('h2', 'Caja')),
+        el('label.campo', el('span.etq', 'Casillas de "ventas que no están en caja" (separadas por coma)'),
+          el('input.c.texto', { type: 'text', value: cfg.conceptosFueraCaja.join(', '), oninput: (e) => { cfg.conceptosFueraCaja = e.target.value.split(',').map((s) => s.trim()).filter(Boolean); marcar(); } }))),
+
+      el('section.tarjeta',
+        el('div.tarjeta-cab', el('h2', 'Respaldo automático')),
+        el('p.ayuda', `La base de datos está en ${app.estado.datos}. Se respalda cada día y unos minutos después de guardar.`),
+        el('label.campo', el('span.etq', 'Carpeta adicional de respaldo (USB, Google Drive, OneDrive…)'),
+          el('input.c.texto', { type: 'text', value: cfg.respaldo.carpeta || '', placeholder: 'Ej: E:\\Respaldos o C:\\Users\\Local\\Google Drive\\PuntoFresco', oninput: (e) => { cfg.respaldo.carpeta = e.target.value.trim(); marcar(); } })),
+        el('label.campo.corto', el('span.etq', 'Días de respaldo a conservar'), num(cfg.respaldo, 'conservar', { etiqueta: 'Días a conservar' })),
+        el('div.fila-acciones',
+          el('button.btn', { type: 'button', onclick: async () => {
+            if (sucio) await guardar();
+            const r = await api('/respaldo', { method: 'POST' });
+            const malos = r.resultado.filter((x) => !x.ok);
+            aviso(malos.length ? `Respaldo con errores: ${malos.map((m) => m.dir + ' — ' + m.error).join('; ')}` : 'Respaldo hecho', malos.length ? 'error' : 'ok');
+            mostrar(v, app);
+          } }, icono('guardar'), 'Respaldar ahora'),
+          app.estado.respaldo ? el('span.ayuda', 'Último: ' + new Date(app.estado.respaldo.fecha).toLocaleString('es-CO')) : null)),
+
+      el('section.tarjeta',
+        el('div.tarjeta-cab', el('h2', 'Restablecer')),
+        el('p.ayuda', 'Vuelve a los locales y precios originales del Excel. No borra las cuentas guardadas.'),
+        el('button.btn', { type: 'button', onclick: async () => { if (await confirmar('¿Restablecer la configuración original?', 'Restablecer')) { await api('/config/restablecer', { method: 'POST' }); app.dia = null; mostrar(v, app); } } }, icono('recargar'), 'Restablecer configuración')),
+      barra));
+    if (sucio) barra.classList.add('visible');
+  }
+
+  function tablaProductos(lista, conCompra) {
+    return el('div.tabla-scroll', el('table.datos.editable',
+      el('thead', el('tr', el('th', 'Producto'), el('th', 'Precio venta'), conCompra ? el('th', 'Precio compra') : null, el('th', 'Especial'), el('th', ''))),
+      el('tbody', lista.map((p, i) => el('tr' + (p.especial ? '.especial' : ''),
+        el('td', txt(p, 'nombre', 'Nombre')),
+        el('td', num(p, 'precio', { etiqueta: 'Precio de venta' })),
+        conCompra ? el('td', num(p, 'compra', { etiqueta: 'Precio de compra', placeholder: 'Opcional' })) : null,
+        el('td', el('label.check-chico', el('input', { type: 'checkbox', checked: !!p.especial, onchange: (e) => { p.especial = e.target.checked; marcar(); redibujar(); } }), icono('estrella'))),
+        el('td', el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', onclick: () => { lista.splice(i, 1); marcar(); redibujar(); } }, icono('basura')))))),
+      el('tfoot', el('tr', el('td', { colspan: conCompra ? 5 : 4 }, el('button.btn.btn-texto', { type: 'button', onclick: () => { lista.push({ nombre: 'Nuevo producto', precio: 0, compra: null, especial: false }); marcar(); redibujar(); } }, icono('mas'), 'Agregar producto'))))));
+  }
+
+  dibujar();
+}
+
+export { pesos };

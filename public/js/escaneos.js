@@ -1,0 +1,52 @@
+// Vista de escaneos: cola de fotos recibidas, estado de lectura y acceso a la revisión.
+import { poner, el, icono, api, aviso, confirmar, fechaLarga } from './util.js';
+
+let contenedor = null;
+
+export function mostrar(v, app) {
+  contenedor = el('div.lista-escaneos');
+  poner(v, el('div.pagina',
+    el('div.pagina-cab',
+      el('div', el('h1', 'Escaneos'), el('p.ayuda', 'Fotos de las hojas que llegan del celular. Revisa cada una antes de guardarla en la cuenta.')),
+      el('button.btn.btn-amarillo', { type: 'button', onclick: () => document.getElementById('btn-conectar').click() }, icono('qr'), 'Conectar celular')),
+    estadoClave(app),
+    contenedor));
+  refrescar(app);
+}
+
+function estadoClave(app) {
+  if (app.estado && app.estado.clave) return null;
+  return el('div.alerta-caja', icono('candado'), 'Falta la clave de la API de Claude: las fotos quedan en cola hasta configurarla. ',
+    el('button.btn.btn-mini', { type: 'button', onclick: () => app.ir('config') }, 'Configurar'));
+}
+
+const ETIQUETAS = {
+  pendiente: ['En cola', 'reloj', 'gris'], leyendo: ['Leyendo con IA…', 'ia', 'amarillo'], listo: ['Lista para revisar', 'check', 'rojo'],
+  error: ['No se pudo leer', 'alerta', 'error'], sin_conexion: ['Esperando internet', 'wifi', 'gris'], sin_clave: ['Falta clave de la API', 'candado', 'gris'],
+};
+
+export function refrescar(app) {
+  if (!contenedor || !contenedor.isConnected) return;
+  const lista = app.escaneos;
+  if (!lista.length) {
+    poner(contenedor, el('div.vacio', icono('camara'), el('p', 'Aún no hay escaneos.'), el('p.ayuda', 'Toca "Conectar celular", escanea el QR y toma la foto de la hoja.')));
+    return;
+  }
+  poner(contenedor, ...lista.map((e) => {
+    const [txt, ic, color] = e.aplicado ? ['Guardada en la cuenta', 'guardar', 'verde'] : ETIQUETAS[e.estado] || [e.estado, 'reloj', 'gris'];
+    return el('article.tarjeta.escaneo' + (e.aplicado ? '.aplicado' : ''),
+      el('a.miniatura', { href: `/api/escaneos/${e.id}/imagen`, target: '_blank' }, el('img', { src: `/api/escaneos/${e.id}/imagen`, alt: 'Foto de la hoja', loading: 'lazy' })),
+      el('div.esc-info',
+        el('strong', e.local ? app.nombreLocal(e.local) : 'Local sin definir'),
+        el('span.ayuda', fechaLarga(e.fecha), ' · recibida ', new Date(e.creado).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })),
+        el('span.estado-esc.' + color, icono(ic), txt),
+        e.error && !e.aplicado ? el('span.ayuda.error-txt', e.error) : null),
+      el('div.esc-acciones',
+        e.estado === 'listo' ? el('button.btn' + (e.aplicado ? '' : '.btn-rojo'), { type: 'button', onclick: () => app.revisarEscaneo(e.id) }, icono('ojo'), e.aplicado ? 'Volver a cargar' : 'Revisar') : null,
+        ['error', 'sin_conexion'].includes(e.estado) ? el('button.btn', { type: 'button', onclick: async () => { await api(`/escaneos/${e.id}/reintentar`, { method: 'POST' }); app.actualizarContador(); } }, icono('recargar'), 'Reintentar') : null,
+        el('button.btn-icono', { type: 'button', title: 'Borrar', 'aria-label': 'Borrar escaneo', onclick: async () => {
+          if (!(await confirmar('¿Borrar esta foto? Los datos ya guardados en la cuenta no se borran.', 'Borrar'))) return;
+          await api('/escaneos/' + e.id, { method: 'DELETE' }); aviso('Escaneo borrado', 'ok'); app.actualizarContador();
+        } }, icono('basura'))));
+  }));
+}

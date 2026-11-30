@@ -1,0 +1,277 @@
+// Punto Fresco — aplicación del PC.
+import { poner, $, $$, el, icono, api, aviso, modal, confirmar, pesos, pesosSigno, hoy, sumarDias, fechaLarga, fechaCorta, deFecha } from './util.js';
+import { crearEditor } from './cuenta.js';
+import * as vistaEscaneos from './escaneos.js';
+import * as vistaAnalisis from './analisis.js';
+import * as vistaNotas from './notas.js';
+import * as vistaConfig from './config.js';
+import { abrirConexion, refrescarConexion } from './conexion.js';
+
+const app = {
+  vista: 'cuentas',
+  config: null,
+  estado: null,
+  fecha: hoy(),
+  local: null,
+  dia: null,            // respuesta de /api/dia
+  sucio: new Set(),     // locales con cambios sin guardar
+  revision: {},         // local -> { ids, marcas, avisos, validacion, imagen }
+  escaneos: [],
+};
+window.app = app; // útil para depurar
+
+// ---------- navegación ----------
+const vistas = {
+  cuentas: () => mostrarCuentas(),
+  escaneos: () => vistaEscaneos.mostrar($('#vista'), app),
+  analisis: () => vistaAnalisis.mostrar($('#vista'), app),
+  notas: () => vistaNotas.mostrar($('#vista'), app),
+  config: () => vistaConfig.mostrar($('#vista'), app),
+};
+app.ir = function ir(vista) {
+  app.vista = vista;
+  for (const b of $$('.pestanas button')) { b.classList.toggle('activa', b.dataset.vista === vista); b.setAttribute('aria-selected', b.dataset.vista === vista); }
+  window.scrollTo(0, 0);
+  vistas[vista]();
+};
+for (const b of $$('.pestanas button')) b.addEventListener('click', () => app.ir(b.dataset.vista));
+
+// ---------- datos ----------
+app.cargarConfig = async () => { app.config = await api('/config'); return app.config; };
+app.localesActivos = () => app.config.locales.filter((l) => l.activo !== false);
+app.nombreLocal = (id) => (app.config.locales.find((l) => l.id === id) || {}).nombre || 'Sin local';
+
+app.cargarDia = async function cargarDia(fecha = app.fecha) {
+  const nuevo = await api('/dia/' + fecha);
+  if (app.dia && app.dia.fecha === fecha) {
+    for (const id of app.sucio) if (app.dia.cuentas[id]) nuevo.cuentas[id] = app.dia.cuentas[id];
+  }
+  app.dia = nuevo;
+  app.fecha = fecha;
+  if (!app.local || !nuevo.cuentas[app.local]) app.local = Object.keys(nuevo.cuentas)[0];
+  return nuevo;
+};
+
+async function cambiarFecha(fecha) {
+  if (fecha === app.fecha) return;
+  if (app.sucio.size && !(await confirmar('Hay cambios sin guardar en este día. Si cambias de fecha se perderán.', 'Cambiar de fecha'))) return;
+  app.sucio.clear(); app.revision = {};
+  await app.cargarDia(fecha);
+  mostrarCuentas();
+}
+
+// ---------- vista: cuentas del día ----------
+let editor = null;
+function mostrarCuentas() {
+  const v = $('#vista');
+  if (!app.dia) { poner(v, el('p.cargando', 'Cargando…')); app.cargarDia().then(mostrarCuentas); return; }
+  const fechaInput = el('input.fecha-input', { type: 'date', value: app.fecha, 'aria-label': 'Elegir fecha', onchange: (e) => e.target.value && cambiarFecha(e.target.value) });
+  const esHoy = app.fecha === hoy();
+  const form = el('div.formulario');
+  const panel = el('aside.panel');
+
+  const grupos = app.config.grupos.map((g) => {
+    const ls = app.localesActivos().filter((l) => l.grupo === g.id);
+    if (!ls.length) return null;
+    return el('div.grupo-locales', el('span.grupo-nombre', g.nombre.split('·')[0].trim()),
+      ls.map((l) => {
+        const c = app.dia.cuentas[l.id];
+        const pend = window.Calculos.pendientes(c.datos);
+        const est = app.sucio.has(l.id) ? ['sin-guardar', 'Cambios sin guardar'] : !c.guardada ? ['vacia', 'Sin registrar'] : pend.length ? ['incompleta', `Faltan: ${pend.join(', ')}`] : ['completa', 'Completa'];
+        return el('button.local-tab' + (l.id === app.local ? '.activa' : ''), { type: 'button', title: est[1], onclick: () => { app.local = l.id; mostrarCuentas(); } },
+          el('span.punto-estado.' + est[0]), l.nombre, app.revision[l.id] ? el('span.mini-ia', { title: 'En revisión de escaneo' }, icono('ia')) : null);
+      }));
+  });
+
+  poner(v, el('div.cuentas',
+    el('div.cab-dia',
+      el('div.nav-fecha',
+        el('button.btn-icono', { type: 'button', 'aria-label': 'Día anterior', onclick: () => cambiarFecha(sumarDias(app.fecha, -1)) }, icono('izq')),
+        el('label.fecha-grande', el('span', fechaLarga(app.fecha)), fechaInput),
+        el('button.btn-icono', { type: 'button', 'aria-label': 'Día siguiente', onclick: () => cambiarFecha(sumarDias(app.fecha, 1)) }, icono('der')),
+        esHoy ? el('span.chip.chip-amarillo', 'Hoy') : el('button.btn.btn-texto', { type: 'button', onclick: () => cambiarFecha(hoy()) }, 'Ir a hoy')),
+      el('div.acciones-dia',
+        el('button.btn', { type: 'button', onclick: () => vistaNotas.notaRapida(app, app.fecha, app.local) }, icono('nota'), 'Nota del día', notasDelDia().length ? el('span.contador', String(notasDelDia().length)) : null),
+        el('button.btn', { type: 'button', onclick: subirFoto }, icono('subir'), 'Subir foto'),
+        el('button.btn.btn-amarillo', { type: 'button', onclick: abrirConexion }, icono('camara'), 'Escanear con el celular'))),
+    el('div.tabs-locales', grupos),
+    notasDelDia().length ? el('div.notas-dia', notasDelDia().map((n) => el('div.nota-linea' + (n.hecho ? '.hecha' : ''), icono('nota'), el('span', n.local ? `${app.nombreLocal(n.local)}: ` : '', n.texto)))) : null,
+    el('div.cuerpo-cuenta', form, panel),
+    el('div.grupos-totales', { id: 'grupos-totales' })));
+
+  const local = app.config.locales.find((l) => l.id === app.local);
+  const cuenta = app.dia.cuentas[app.local];
+  const rev = app.revision[app.local];
+  editor = crearEditor({
+    form, panel, local, cuenta, config: app.config,
+    revision: rev,
+    alCambiar: () => {
+      if (!app.sucio.has(app.local)) { app.sucio.add(app.local); const t = $('.local-tab.activa .punto-estado'); if (t) t.className = 'punto-estado sin-guardar'; }
+      dibujarGrupos();
+    },
+    alGuardar: guardar,
+    alDescartar: async () => {
+      if (!(await confirmar('Se descartan los datos leídos de la foto y se vuelve a la cuenta guardada.', 'Descartar'))) return;
+      delete app.revision[app.local];
+      app.sucio.delete(app.local);
+      await app.cargarDia();
+      mostrarCuentas();
+    },
+  });
+  dibujarGrupos();
+}
+
+function notasDelDia() { return (app.dia && app.dia.notas) || []; }
+
+function dibujarGrupos() {
+  const caja = $('#grupos-totales');
+  if (!caja) return;
+  const datos = Object.fromEntries(Object.entries(app.dia.cuentas).map(([k, v]) => [k, v.datos]));
+  const grupos = window.Calculos.totalesGrupo(datos, app.config);
+  poner(caja, ...grupos.map((g) => el('div.tarjeta.grupo',
+    el('div.grupo-cab', el('strong', g.nombre), el('span.ayuda', g.locales.join(' + '))),
+    el('div.grupo-datos',
+      el('div', el('span.etq', 'Efectivo total'), el('strong', pesos(g.efectivo))),
+      el('div', el('span.etq', 'Ventas'), el('strong', pesos(g.venta))),
+      el('div', el('span.etq', 'Falta / sobra'), el('strong.' + (g.faltaSobra < 0 ? 'neg' : 'pos'), pesosSigno(g.faltaSobra))),
+      el('div', el('span.etq', 'Billetes de 100 y 50'), el('span', pesos(g.b100y50))),
+      el('div', el('span.etq', 'Billetes de 20 y 10'), el('span', pesos(g.b20y10)))))));
+}
+
+async function guardar() {
+  const id = app.local;
+  const datos = app.dia.cuentas[id].datos;
+  const rev = app.revision[id];
+  try {
+    const r = await api(`/cuenta/${id}/${app.fecha}`, { method: 'PUT', body: { datos, escaneos: rev ? rev.ids : [] } });
+    app.dia.cuentas[id] = r;
+    app.sucio.delete(id);
+    delete app.revision[id];
+    aviso(`Cuenta de ${app.nombreLocal(id)} guardada`, 'ok');
+    await app.cargarDia();
+    if (app.vista === 'cuentas') mostrarCuentas();
+    actualizarContador();
+  } catch (e) {
+    aviso('No se pudo guardar: ' + e.message, 'error');
+  }
+}
+
+// Ctrl+S guarda la cuenta abierta.
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && app.vista === 'cuentas') { e.preventDefault(); guardar(); }
+});
+window.addEventListener('beforeunload', (e) => { if (app.sucio.size) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- escaneos ----------
+function subirFoto() {
+  const inp = el('input', { type: 'file', accept: 'image/*', multiple: true });
+  inp.onchange = async () => {
+    for (const f of inp.files) {
+      try {
+        await fetch('/api/escaneos', { method: 'POST', headers: { 'content-type': f.type || 'image/jpeg', 'x-local': app.local, 'x-fecha': app.fecha }, body: f });
+      } catch (e) { aviso('No se pudo subir la foto: ' + e.message, 'error'); }
+    }
+    aviso('Foto recibida: la IA la está leyendo…', 'ia');
+    actualizarContador();
+  };
+  inp.click();
+}
+
+/** Abre un escaneo listo y lo vuelca en las casillas de la cuenta para revisarlo. */
+app.revisarEscaneo = async function revisarEscaneo(id) {
+  const e = await api('/escaneos/' + id);
+  if (!e.resultado) return aviso('Este escaneo aún no tiene datos leídos.', 'error');
+  let localId = e.local;
+  if (!localId) {
+    localId = await elegirLocal(e.resultado.local_escrito);
+    if (!localId) return;
+    await api('/escaneos/' + id, { method: 'PUT', body: { local: localId } });
+  }
+  if (e.fecha !== app.fecha) {
+    if (app.sucio.size && !(await confirmar(`Este escaneo es del ${fechaLarga(e.fecha)}. Hay cambios sin guardar en el día abierto que se perderán.`, 'Abrir el escaneo'))) return;
+    app.sucio.clear(); app.revision = {};
+    await app.cargarDia(e.fecha);
+  }
+  const cuenta = app.dia.cuentas[localId];
+  if (!cuenta) return aviso('Ese local no está activo.', 'error');
+  const { cuenta: nueva, marcas, avisos, validacion } = window.Escaneo.aplicar(cuenta.datos, e.resultado);
+  cuenta.datos = nueva;
+  const prev = app.revision[localId];
+  app.revision[localId] = {
+    ids: [...new Set([...(prev ? prev.ids : []), id])],
+    marcas: { ...(prev ? prev.marcas : {}), ...marcas },
+    avisos, validacion,
+    observaciones: e.resultado.observaciones,
+    imagen: `/api/escaneos/${id}/imagen`,
+  };
+  app.sucio.add(localId);
+  app.local = localId;
+  app.ir('cuentas');
+  aviso('Datos de la foto cargados. Revisa las casillas resaltadas y guarda.', 'ia', { duracion: 6000 });
+};
+
+function elegirLocal(sugerido) {
+  return new Promise((ok) => {
+    const m = modal('¿De qué local es esta hoja?', [
+      sugerido ? el('p.ayuda', `En la hoja dice: "${sugerido}"`) : null,
+      el('div.lista-botones', app.localesActivos().map((l) => el('button.btn', { type: 'button', onclick: () => { m.cerrar(); ok(l.id); } }, l.nombre))),
+    ], { alCerrar: () => ok(null) });
+  });
+}
+
+app.escaneosAbiertos = () => app.escaneos.filter((e) => !e.aplicado && e.estado !== 'borrado');
+async function actualizarContador() {
+  try { app.escaneos = await api('/escaneos'); } catch { return; }
+  const listos = app.escaneos.filter((e) => !e.aplicado && e.estado === 'listo').length;
+  const c = $('#contador-escaneos');
+  c.hidden = !listos; c.textContent = listos;
+  if (app.vista === 'escaneos') vistaEscaneos.refrescar(app);
+}
+app.actualizarContador = actualizarContador;
+
+// ---------- tiempo real ----------
+const NOMBRES_ESTADO = { pendiente: 'en cola', leyendo: 'leyendo…', listo: 'lista para revisar', error: 'con error', sin_conexion: 'esperando internet', sin_clave: 'esperando la clave de la API' };
+function conectarWS() {
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  const punto = $('#estado-ws');
+  ws.onopen = () => { punto.className = 'estado-red ok'; punto.title = 'Conectado'; };
+  ws.onclose = () => { punto.className = 'estado-red mal'; punto.title = 'Sin conexión con el servidor. Reintentando…'; setTimeout(conectarWS, 2000); };
+  ws.onmessage = async (m) => {
+    const { tipo, datos } = JSON.parse(m.data);
+    if (tipo === 'escaneo') {
+      await actualizarContador();
+      if (datos.borrado) return;
+      const quien = datos.local ? app.nombreLocal(datos.local) : 'sin local';
+      if (datos.estado === 'pendiente' && datos.intentos === 0) aviso(`Llegó una hoja nueva (${quien}). La IA la está leyendo…`, 'ia');
+      if (datos.estado === 'listo' && !datos.aplicado) aviso(`Hoja de ${quien} ${NOMBRES_ESTADO.listo}`, 'ia', { accion: { texto: 'Revisar', fn: () => app.revisarEscaneo(datos.id) } });
+      if (datos.estado === 'error') aviso(`No se pudo leer la hoja de ${quien}: ${datos.error || ''}`, 'error');
+      if (datos.estado === 'sin_clave') aviso('Falta configurar la clave de la API de Claude. Las fotos quedan en cola.', 'error', { accion: { texto: 'Configurar', fn: () => app.ir('config') } });
+    } else if (tipo === 'cuenta') {
+      if (datos.fecha === app.fecha && !app.sucio.has(datos.local) && app.vista === 'cuentas') { await app.cargarDia(); mostrarCuentas(); }
+    } else if (tipo === 'notas') {
+      if (app.dia && datos.fecha === app.fecha) { await app.cargarDia(); if (app.vista === 'cuentas') mostrarCuentas(); }
+      if (app.vista === 'notas') vistaNotas.mostrar($('#vista'), app);
+    } else if (tipo === 'config') {
+      await app.cargarConfig();
+    } else if (tipo === 'conexion') {
+      refrescarConexion(datos);
+      aviso('Cambió la red del PC. El código QR se actualizó.', 'info');
+    }
+  };
+}
+app.NOMBRES_ESTADO = NOMBRES_ESTADO;
+
+// ---------- inicio ----------
+(async function inicio() {
+  $('#btn-conectar').append(icono('qr'), 'Conectar celular');
+  $('#btn-conectar').addEventListener('click', abrirConexion);
+  await app.cargarConfig();
+  app.estado = await api('/estado');
+  if (!app.estado.clave) aviso('Configura la clave de la API de Claude para leer fotos. Mientras tanto puedes llenar las cuentas a mano.', 'info', { accion: { texto: 'Configurar', fn: () => app.ir('config') }, duracion: 9000 });
+  await app.cargarDia(hoy());
+  mostrarCuentas();
+  conectarWS();
+  actualizarContador();
+})();
+
+export { app, fechaCorta, deFecha };

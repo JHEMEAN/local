@@ -1,0 +1,129 @@
+// Verifica que los cálculos reproducen los resultados del Excel de ejemplo (ejemplo_cuentas.xlsx).
+const test = require('node:test');
+const assert = require('node:assert');
+const P = require('../shared/plantillas');
+const C = require('../shared/calculos');
+
+const config = P.configPorDefecto();
+const local = (id) => config.locales.find((l) => l.id === id);
+const fila = (filas, precio) => filas.find((f) => f.precio === precio);
+const prod = (lista, nombre) => lista.find((x) => x.nombre === nombre);
+const contar = (arqueo, billetes, monedas) => {
+  for (const [d, c] of Object.entries(billetes)) arqueo.billetes.find((b) => b.denominacion === +d).cantidad = c;
+  for (const [d, c] of Object.entries(monedas || {})) arqueo.monedas.find((b) => b.denominacion === +d).cantidad = c;
+};
+
+function mercado() {
+  const c = P.cuentaVacia(config, local('mercado'));
+  fila(c.entregados.filas, 20000).cantidad = 6;
+  fila(c.entregados.filas, 22000).cantidad = 9;
+  fila(c.entregados.filas, 23000).cantidad = 47;
+  fila(c.entregados.filas, 24000).cantidad = 3;
+  fila(c.sobraEnteros.filas, 20000).cantidad = 2;
+  fila(c.sobraEnteros.filas, 22000).cantidad = 3;
+  fila(c.sobraEnteros.filas, 23000).cantidad = 4;
+  prod(c.sobraPartido, 'Medios pernil de 10').cantidad = 3;
+  prod(c.sobraPartido, 'Medios a lo largo de 12').cantidad = 2;
+  prod(c.sobraPartido, 'Menudencias').cantidad = 4;
+  c.lleva.enteros = 198000;
+  c.partidos.cantidad = 11.5;
+  c.llevadoOtros = 34000;
+  c.fueraCaja[0].valor = 47000; c.fueraCaja[1].valor = 23000; c.fueraCaja[2].valor = 76000; c.fueraCaja[3].valor = 5000;
+  contar(c.arqueo, { 100000: 1, 50000: 16, 20000: 6, 5000: 4 }, { 1000: 2 });
+  return c;
+}
+
+test('Mercado: venta 1.223.000 y faltan 30.000', () => {
+  const r = C.calcular(mercado());
+  assert.strictEqual(r.totalPollos, 1471000);
+  assert.strictEqual(r.sobraTotal, 260000);
+  assert.strictEqual(r.llevaTotal, 260000);
+  assert.strictEqual(r.sobraManana, 0);
+  assert.strictEqual(r.venta, 1223000);
+  assert.strictEqual(r.fueraCaja, 151000);
+  assert.strictEqual(r.debeHaber, 1072000);
+  assert.strictEqual(r.hayEfectivo, 1042000);
+  assert.strictEqual(r.faltaSobra, -30000);
+});
+
+test('Local Principal: venta 2.357.000 y sobran 66.000', () => {
+  const c = P.cuentaVacia(config, local('principal'));
+  c.entregados.promedio = { precio: 22000, cantidad: 69 };
+  prod(c.adicionales, 'Para partir').cantidad = 11;
+  prod(c.adicionales, 'Menudencias').cantidad = 14;
+  prod(c.adicionales, 'Pechugas').cantidad = 4;
+  prod(c.adicionales, 'Trucha').cantidad = 10;
+  c.adicionales.push({ nombre: 'Otros', precio: 149000, cantidad: 1, compra: null, especial: false });
+  c.sobroAyer.valor = 367000;
+  c.recibido.valor = C.calcular(mercado()).llevaTotal;
+  c.sobraEnteros.promedioCantidad = 6;
+  const sp = { 'Medios pernil de 10': 1, Cuartos: 1, Alas: 1, Menudencias: 3, Bandejas: 4, Trucha: 9, Bagre: 4, 'Cabezas de pescado': 2 };
+  for (const [k, v] of Object.entries(sp)) prod(c.sobraPartido, k).cantidad = v;
+  c.fueraCaja[0].valor = 22000; c.fueraCaja[2].valor = 60000; c.fueraCaja[3].valor = 40000; c.fueraCaja[4].valor = 200000;
+  contar(c.arqueo, { 100000: 2, 50000: 32, 20000: 6, 10000: 6, 5000: 15, 2000: 23 });
+  const r = C.calcular(c);
+  assert.strictEqual(r.totalTraido, 2190000);
+  assert.strictEqual(r.totalInicio, 2817000);
+  assert.strictEqual(r.sobraPartido, 328000);
+  assert.strictEqual(r.sobraTotal, 460000);
+  assert.strictEqual(r.venta, 2357000);
+  assert.strictEqual(r.debeHaber, 2035000);
+  assert.strictEqual(r.hayEfectivo, 2101000);
+  assert.strictEqual(r.faltaSobra, 66000);
+  assert.strictEqual(C.sobraParaManana(c), 460000);
+  assert.deepStrictEqual(C.pendientes(c), []);
+});
+
+test('Pollo Terminal: venta 83.000 y cuadra', () => {
+  const c = P.cuentaVacia(config, local('terminal'));
+  fila(c.entregados.filas, 23000).cantidad = 6;
+  fila(c.entregados.filas, 24000).cantidad = 1;
+  fila(c.entregados.filas, 25000).cantidad = 1;
+  fila(c.sobraEnteros.filas, 24000).cantidad = 1;
+  fila(c.sobraEnteros.filas, 25000).cantidad = 1;
+  prod(c.sobraPartido, 'Medios pernil de 10').cantidad = 5;
+  prod(c.sobraPartido, 'Alas').cantidad = 5;
+  prod(c.sobraPartido, 'Menudencias').cantidad = 5;
+  c.lleva.enteros = 49000;
+  c.partidos.cantidad = 5;
+  contar(c.arqueo, { 50000: 1, 10000: 1, 2000: 7 }, { 1000: 9 });
+  const r = C.calcular(c);
+  assert.strictEqual(r.venta, 83000);
+  assert.strictEqual(r.llevaTotal, 124000);
+  assert.strictEqual(r.faltaSobra, 0);
+});
+
+test('Mecato: arqueo 107.000', () => {
+  const c = P.cuentaVacia(config, local('mecato'));
+  contar(c.arqueo, { 10000: 3, 5000: 8, 2000: 17 }, { 1000: 3 });
+  assert.strictEqual(C.calcular(c).hayEfectivo, 107000);
+});
+
+test('Arqueo con total contado directo y ventas después de contar', () => {
+  const a = P.arqueoVacio(config);
+  a.totalDirecto = 500000; a.ventasDespues[0].valor = 20000;
+  assert.strictEqual(C.calcularArqueo(a).total, 520000);
+});
+
+test('Cuenta vacía queda marcada con pendientes', () => {
+  assert.deepStrictEqual(C.pendientes(P.cuentaVacia(config, local('mercado'))), ['Pollos entregados', 'Sobra del día', 'Sobró ayer', 'Arqueo de caja']);
+});
+
+test('Escaneo: busca productos respetando los números y valida totales', () => {
+  const E = require('../shared/escaneo');
+  const lista = config.precios.mercado.partido;
+  const idx = (n) => (E.buscarProducto(lista, n) >= 0 ? lista[E.buscarProducto(lista, n)].nombre : null);
+  assert.strictEqual(idx('medios largo 12'), 'Medios a lo largo de 12');
+  assert.strictEqual(idx('Medios pernil de 9'), 'Medios pernil de 9');
+  assert.strictEqual(idx('pernil 10'), 'Medios pernil de 10');
+  assert.strictEqual(idx('menudencia'), 'Menudencias');
+  assert.strictEqual(idx('pechuga 11'), 'Pechugas de 11');
+  assert.strictEqual(idx('chorizo'), null);
+  const lectura = require('./lectura-mercado.json');
+  const { cuenta, marcas, validacion } = E.aplicar(P.cuentaVacia(config, local('mercado')), lectura);
+  const r = C.calcular(cuenta);
+  assert.strictEqual(r.venta, 1223000);
+  assert.strictEqual(r.faltaSobra, -30000);
+  assert.strictEqual(marcas['sobraEnteros.filas.3.cantidad'], 'baja');
+  assert.ok(validacion.every((v) => v.cuadra));
+});

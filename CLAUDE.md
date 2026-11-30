@@ -1,0 +1,87 @@
+# Proyecto: Sistema de cuentas para local (escaneo de hojas físicas)
+
+## Contexto
+Un local lleva sus cuentas en hojas de papel escritas a mano. Hoy les toman foto y se la pasan a una IA para leerlas.
+Objetivo: app propia que reciba la foto desde el celular, la lea con la API de Claude, y haga los cálculos en el PC.
+Volumen esperado: ~2 hojas por día (~60/mes).
+
+## Decisiones tomadas
+- **Uso 100% local**: sin hosting ni dominio. El PC del local es el servidor; el celular del usuario es el escáner.
+- **Sin OCR externo**: Claude (visión) lee la foto directamente y devuelve JSON estructurado.
+- **Modelo**: Claude Sonnet 5.5 directo para todo (con este volumen no vale la pena optimizar ni hacer híbrido con Haiku). Costo estimado < $1 USD/mes.
+- **La IA NO hace aritmética**: Claude solo extrae datos crudos; sumas, totales y saldos los calcula el código.
+- **Pantalla de revisión obligatoria** antes de guardar: el usuario confirma/corrige; resaltar campos de baja confianza.
+- **Validación cruzada**: si la hoja trae un total escrito, comparar contra la suma calculada y alertar si no cuadra.
+
+## Arquitectura
+- **App de escritorio**: Electron que embebe un servidor Node + Express.
+- **Base de datos**: SQLite (un solo archivo) vía sql.js (sin compilación nativa).
+- **API key de Claude**: solo en el PC (archivo .env), nunca en el frontend.
+- **Conexión celular ↔ PC**:
+  - El PC muestra un **QR** con `http://<IP-local>:<puerto>/scan?t=<token>`.
+  - La app **detecta su IP al arrancar y regenera el QR** (la IP puede cambiar).
+  - El celular abre el modo escáner en el navegador, sin instalar nada.
+  - **WebSockets** para que el escaneo aparezca en el PC en tiempo real.
+- **Red**: debe funcionar con WiFi del local, zona WiFi del celular (datos compartidos) o anclaje USB. Sin cambios de código entre opciones.
+- **Internet** solo se usa para la llamada a Claude.
+
+## Captura de foto (celular)
+- Sin HTTPS en red local → no hay `getUserMedia`. Usar `<input type="file" accept="image/*" capture="environment">` (cámara nativa).
+- Tras capturar: **jscanify** (OpenCV.js) detecta los bordes de la hoja, corrige perspectiva y muestra el recorte para confirmar/ajustar.
+- Antes de enviar: aviso de foto borrosa u oscura, reducir a ~1.200 px de lado mayor, JPEG ~80%, escala de grises opcional.
+- (Alternativa descartada por ahora: HTTPS local con mkcert para marco guía en vivo — requiere instalar certificado en cada celular.)
+
+## Robustez
+- **Cola de pendientes**: si no hay internet, las fotos se guardan y se procesan al volver la conexión.
+- **Respaldo automático** del archivo SQLite (USB o Drive).
+- Los datos ya guardados se consultan sin internet.
+
+## Optimización de llamadas a Claude
+- Prompt de sistema + esquema JSON fijos (aptos para prompt caching).
+- Salida en JSON compacto, sin explicaciones.
+- Usar el endpoint de conteo de tokens para medir el costo real con fotos de prueba.
+
+## Negocio: Punto Fresco (cadena de locales)
+- Referencia de estructura: `ejemplo_cuentas.xlsx` (una hoja de Excel = un local).
+- 2–3 fotos diarias de hojas físicas; a veces faltan datos → permitir guardar días incompletos y marcar casillas pendientes.
+- **Grupos de locales**:
+  - Grupo 1: **Local Principal** + **Mercado** (el Mercado le manda partido/enteros al Principal).
+  - Grupo 2: **Pollo Terminal** + **Mecato** (Mecato es una tienda dentro de Terminal; por ahora solo arqueo de caja, temporal hasta que tenga facturación electrónica).
+- Totales de efectivo se agrupan por grupo (el Excel solo sumaba Local 1 y 2).
+
+## Lógica de la cuenta diaria (del Excel)
+- Inventario valorado a precio de venta:
+  `Venta = (sobró ayer + traído hoy + llegó de otro local) − sobra hoy + (pollos partidos × cobro partido) − efectivo/producto llevado a otros locales`
+- Pollos enteros: cantidad por precio (20k–35k, precio "a ojo", sin propiedad de peso/tamaño) o modo promedio (precio promedio × cantidad). Sobra con promedio usa el valor unitario = total/cantidad.
+- Piezas/adicionales (para partir, pernil, pechuga, alas, menudencias, bandejas, pescados…): cantidad × precio.
+- Partidos "a lo largo" cuentan 0,5.
+- Caja: `Debe haber = Venta − (Nequi + fiados + otros fuera de caja) + dinero adicional (abonos de fiados, adelantos)`; `Falta/Sobra = Efectivo contado − Debe haber` (positivo sobra, negativo falta).
+- Arqueo por billetes (100k…2k) y monedas (1000…100), o un total contado directo; más ventas hechas después de contar.
+- "Sobró ayer" se arrastra automáticamente del día anterior del mismo local.
+
+## Precios
+- **Todos los precios son editables** y pueden variar por local y por día (tablas de precio por local como valor por defecto, modificable en la cuenta del día).
+- Productos especiales/de temporada (rosados en el Excel): permitir agregarlos con **precio de venta y precio de compra**.
+- Registrar precio de compra donde se tenga (ej. costo de pescado para la contabilidad mensual) para calcular ganancias.
+
+## Estado (v0.1)
+- Hecho: app base completa (ver README). Cálculos verificados contra el Excel (`npm test`).
+- Esquema JSON de lectura PROVISIONAL (`server/claude.js`): ajustar con las fotos reales.
+- Electron no se probó en el entorno de desarrollo (sin binario); el servidor + interfaz sí (Playwright).
+- `PF_SIMULAR_IA=archivo.json` simula la lectura sin llamar a la API.
+
+## Pendiente por configurar
+- [ ] Foto real de una hoja, para diseñar el esquema JSON del escaneo.
+- [ ] Traslado de Pollo Terminal al Principal (en el Excel no se suma; dejar configurable).
+- [ ] Orden exacto del guiado (casilla siguiente resaltada) por sección.
+- [ ] Mecato: definir cuando tenga facturación electrónica.
+
+## Interfaz
+- Blanco de base, detalles solo en rojo y amarillo. Sencilla, fluida, refinada; pestañas y casillas ordenadas.
+- Guiado: al llenar un campo se resalta la siguiente casilla a llenar (orden configurable).
+- Llenado manual o automático por escaneo (la IA rellena las casillas; revisión antes de guardar).
+- Base de datos de cuentas diarias, separación por meses, análisis semanal y mensual (ventas, ganancias, productos vendidos).
+- Notas por día.
+
+## Primer entregable
+QR → escaneo en celular → recorte/validación → Claude → pantalla de revisión en PC → guardado en SQLite → cálculos.

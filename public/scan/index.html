@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Punto Fresco · Escáner</title>
+  <link rel="stylesheet" href="/scan/scan.css">
+</head>
+<body>
+  <header class="cab">
+    <span class="logo" aria-hidden="true"><span class="punto"></span></span>
+    <span class="nombre">Punto <b>Fresco</b></span>
+    <span class="etiqueta">Escáner</span>
+    <span class="estado" id="estado" title="Conexión con el PC"></span>
+  </header>
+
+  <main>
+    <!-- Paso 1: local y fecha -->
+    <section id="paso-inicio" class="paso">
+      <h1>¿De qué local es la hoja?</h1>
+      <div id="locales" class="locales"></div>
+      <label class="fecha">
+        <span>Fecha de la hoja</span>
+        <input type="date" id="fecha">
+      </label>
+      <div class="botones">
+        <label class="btn btn-rojo btn-grande" id="btn-foto">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>
+          Tomar foto
+          <input type="file" accept="image/*" capture="environment" id="foto-camara" hidden>
+        </label>
+        <label class="btn btn-claro">
+          Elegir de la galería
+          <input type="file" accept="image/*" id="foto-galeria" hidden>
+        </label>
+      </div>
+      <ul class="consejos">
+        <li>Pon la hoja sobre una superficie oscura y lisa.</li>
+        <li>Que se vea la hoja completa, con buena luz y sin sombras.</li>
+        <li>Sostén el celular derecho, encima de la hoja.</li>
+      </ul>
+    </section>
+
+    <!-- Paso 2: recorte -->
+    <section id="paso-recorte" class="paso" hidden>
+      <h1>Ajusta el recorte</h1>
+      <p class="ayuda" id="ayuda-recorte">Arrastra las esquinas amarillas hasta las esquinas de la hoja.</p>
+      <div class="lienzo" id="lienzo">
+        <canvas id="vista"></canvas>
+        <svg id="marco" class="marco"></svg>
+      </div>
+      <div class="botones fila">
+        <button class="btn btn-claro" id="btn-repetir" type="button">Repetir</button>
+        <button class="btn btn-claro" id="btn-completa" type="button">Sin recortar</button>
+        <button class="btn btn-rojo" id="btn-recortar" type="button">Usar recorte</button>
+      </div>
+    </section>
+
+    <!-- Paso 3: confirmar y enviar -->
+    <section id="paso-enviar" class="paso" hidden>
+      <h1>¿Se lee bien?</h1>
+      <div id="alertas"></div>
+      <div class="resultado"><canvas id="final"></canvas></div>
+      <label class="opcion"><input type="checkbox" id="gris"> Blanco y negro (más liviana)</label>
+      <div class="botones fila">
+        <button class="btn btn-claro" id="btn-otra" type="button">Tomar otra</button>
+        <button class="btn btn-rojo btn-grande" id="btn-enviar" type="button">Enviar al PC</button>
+      </div>
+    </section>
+
+    <section class="enviadas" id="enviadas" hidden>
+      <h2>Enviadas</h2>
+      <ul id="lista-enviadas"></ul>
+    </section>
+  </main>
+
+  <div class="cargando" id="cargando" hidden><span class="giro"></span><span id="cargando-txt">Procesando…</span></div>
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="/vendor/jscanify.js"></script>
+  <script src="/scan/scan.js"></script>
+</body>
+</html>
