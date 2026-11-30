@@ -23,8 +23,10 @@ function clienteFalso(respuestas) {
       const img = Buffer.from(p.messages[0].content[0].source.data, 'base64');
       const { width, height } = jpeg.decode(img);
       llamadas.push({ esfuerzo: p.output_config.effort, lado: Math.max(width, height) });
+      assert.ok(!p.output_config.format, 'no debe usar salida estructurada (la gramática es demasiado grande)');
       const datos = respuestas[llamadas.length - 1];
-      return { stop_reason: 'end_turn', model: 'claude-sonnet-5-5', usage: { input_tokens: 100 * llamadas.length, output_tokens: 50 }, content: [{ type: 'text', text: JSON.stringify(datos) }] };
+      const texto = typeof datos === 'string' ? datos : JSON.stringify(datos);
+      return { stop_reason: 'end_turn', model: 'claude-sonnet-5-5', usage: { input_tokens: 100 * llamadas.length, output_tokens: 50 }, content: [{ type: 'text', text: texto }] };
     } } },
   };
 }
@@ -93,4 +95,30 @@ test('Lectura en el formato nuevo (listas de 0 o 1, ceros y textos vacíos) llen
   assert.strictEqual(b.venta, a.venta);
   assert.strictEqual(b.pollosPartidos, 5);
   assert.strictEqual(b.sobraPartido, a.sobraPartido); // precio 0 = "no escrito": usa el precio configurado
+});
+
+test('Respuesta con texto o bloque de código alrededor: se extrae el JSON', () => {
+  assert.deepStrictEqual(claude.extraerJSON('Aquí está:\n```json\n{"a": [1]}\n```'), { a: [1] });
+  assert.throws(() => claude.extraerJSON('no hay nada'));
+});
+
+test('Si la respuesta no es JSON válido se pide una vez más', async () => {
+  const c = clienteFalso(['esto no es json', { pollos_entregados: [fila('alta')] }]);
+  const r = await claude.leerHoja(FOTO, null, null, { cliente: c, modo: 'completo' });
+  assert.strictEqual(c.llamadas.length, 2);
+  assert.strictEqual(r.datos.pollos_entregados.length, 1);
+});
+
+test('El prompt describe el formato con todas las claves del esquema', () => {
+  for (const k of Object.keys(claude.ESQUEMA.properties)) assert.ok(claude.SISTEMA_COMPLETO.includes(`"${k}"`), k);
+});
+
+test('Si la IA copia la plantilla con ceros, esas filas se descartan', () => {
+  const P = require('../shared/plantillas'), C = require('../shared/calculos'), E = require('../shared/escaneo');
+  const config = P.configPorDefecto();
+  const plantilla = JSON.parse(claude.SISTEMA_COMPLETO.slice(claude.SISTEMA_COMPLETO.lastIndexOf('\n{') + 1));
+  const { cuenta, marcas } = E.aplicar(P.cuentaVacia(config, config.locales.find((l) => l.id === 'mercado')), plantilla);
+  assert.deepStrictEqual(marcas, {});
+  assert.strictEqual(C.calcular(cuenta).venta, 0);
+  assert.ok(cuenta.entregados.filas.every((f) => f.precio > 0));
 });

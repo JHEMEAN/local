@@ -39,6 +39,7 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 ## Optimización de llamadas a Claude
 - Lectura en dos pasos (`config.lecturaIA = 'economico'`, por defecto): si la foto se ve nítida, primero se lee una versión liviana (lado mayor 1.000 px, effort "low"); si más del 12 % de los datos queda con confianza "baja", se relee la foto completa (1.500 px, effort "high"). Los tokens de ambas lecturas se suman en el escaneo. Modo "completo" = siempre calidad completa.
 - Reducción de imagen y nitidez en JS puro (`server/imagen.js`, jpeg-js; sin compilación nativa).
+- NO se usa la "salida estructurada" (output_config.format): con este esquema la API responde 400 "compiled grammar is too large" (error real en v0.10.4). El formato JSON va descrito en el prompt de sistema (generado desde `ESQUEMA`, cacheado), el código extrae el JSON (`extraerJSON`) y reintenta una vez si no es válido.
 - El esquema JSON NO debe tener tipos unión (anyOf / null / type arrays): la API limita a 16 los parámetros con unión (error 400 real en v0.10.2 con 18). Datos opcionales = listas de 0 o 1 elementos, textos ausentes = "", números no escritos = 0; `Escaneo.normalizarLectura` lo pasa al formato interno. Hay una prueba que cuenta las uniones.
 - Prompt de sistema + esquema JSON fijos (aptos para prompt caching).
 - Salida en JSON compacto, sin explicaciones.

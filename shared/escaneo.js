@@ -61,8 +61,27 @@
    */
   const UNICOS = ['pollos_promedio', 'sobro_ayer', 'recibido_otro_local', 'sobra_enteros_promedio_cantidad', 'pollos_partidos', 'pollos_partidos_a_lo_largo', 'llevado_otros', 'efectivo_contado'];
   const cero = (v) => (typeof v === 'number' && v !== 0 ? v : null);
+  // Filas "vacías" que la IA podría copiar de la plantilla del formato: se descartan.
+  const RELLENO = /^(texto|alta\|media\|baja)?$/i;
+  const filaVacia = (f) => {
+    if (!f || typeof f !== 'object') return true;
+    const cant = ['valor', 'cantidad'].find((k) => k in f); // si la fila trae valor (ej. ventas del mecato), manda el valor
+    if (cant && !(typeof f[cant] === 'number' && f[cant] !== 0)) return true;
+    if ('precio' in f && 'cantidad' in f && !('nombre' in f) && !(f.precio > 0)) return true; // pollos sin precio
+    return false;
+  };
   function normalizarLectura(ex) {
     const e = Object.assign({}, ex || {});
+    for (const [k, v] of Object.entries(e)) {
+      if (Array.isArray(v) && k !== 'envios') e[k] = v.filter((f) => !filaVacia(f)).map((f) => {
+        const g = { ...f };
+        for (const c of ['nombre', 'producto', 'concepto']) if (typeof g[c] === 'string' && RELLENO.test(g[c].trim())) g[c] = '';
+        return g;
+      });
+      else if (typeof v === 'string' && /^texto$/i.test(v.trim())) e[k] = '';
+    }
+    if (Array.isArray(e.envios)) e.envios = e.envios.map((v) => ({ ...v, pollos: (v.pollos || []).filter((f) => !filaVacia(f)), piezas: (v.piezas || []).filter((f) => !filaVacia(f)) }))
+      .filter((v) => v.pollos.length || v.piezas.length || (v.partido_valor || 0) > 0 || (v.valor || 0) > 0);
     for (const k of UNICOS) if (Array.isArray(e[k])) e[k] = e[k][0] || null;
     for (const k of ['local_escrito', 'fecha_escrita']) if (e[k] === '') e[k] = null;
     const sinPrecio = (f) => ({ ...f, precio: cero(f.precio) });

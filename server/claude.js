@@ -82,6 +82,33 @@ const ESQUEMA = obj({
   observaciones: { type: 'string' },
 });
 
+// Sin "salida estructurada" de la API: con tantas secciones su gramática compilada supera el límite
+// ("compiled grammar is too large"). El formato va descrito en el prompt y el código revisa la respuesta.
+function plantillaDe(e) {
+  if (e.type === 'object') return Object.fromEntries(Object.entries(e.properties).map(([k, v]) => [k, plantillaDe(v)]));
+  if (e.type === 'array') return [plantillaDe(e.items)];
+  if (e.type === 'string') return e.enum ? e.enum.join('|') : 'texto';
+  return 0;
+}
+const FORMATO = `
+
+FORMATO DE RESPUESTA (obligatorio):
+- Responde ÚNICAMENTE con un objeto JSON válido: sin texto antes ni después y sin bloques de código.
+- Usa exactamente estas claves (todas). En cada lista, un elemento por dato escrito en la hoja; lista vacía [] si no hay ninguno.
+- Los valores de este ejemplo solo indican el tipo: 0 = número, "texto" = texto, "alta|media|baja" = uno de esos valores.
+${JSON.stringify(plantillaDe(ESQUEMA))}`;
+const SISTEMA_COMPLETO = SISTEMA + FORMATO;
+
+/** Saca el objeto JSON de la respuesta (tolera bloques de código o texto alrededor). */
+function extraerJSON(texto) {
+  const t = String(texto || '').replace(/```(?:json)?/gi, '');
+  const i = t.indexOf('{'), j = t.lastIndexOf('}');
+  if (i < 0 || j <= i) throw new Error('sin JSON');
+  const datos = JSON.parse(t.slice(i, j + 1));
+  if (!datos || typeof datos !== 'object' || Array.isArray(datos)) throw new Error('JSON sin objeto');
+  return datos;
+}
+
 let cliente = null;
 function obtenerCliente() {
   if (!process.env.ANTHROPIC_API_KEY) return null;
@@ -165,7 +192,7 @@ async function llamar(client, buffer, contexto, esfuerzo) {
   const params = {
     model: MODELO,
     max_tokens: 16000,
-    system: [{ type: 'text', text: SISTEMA, cache_control: { type: 'ephemeral' } }],
+    system: [{ type: 'text', text: SISTEMA_COMPLETO, cache_control: { type: 'ephemeral' } }],
     messages: [{
       role: 'user',
       content: [
@@ -173,17 +200,23 @@ async function llamar(client, buffer, contexto, esfuerzo) {
         { type: 'text', text: contexto },
       ],
     }],
-    output_config: { effort: esfuerzo, format: { type: 'json_schema', schema: ESQUEMA } },
+    output_config: { effort: esfuerzo },
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
   };
-  const resp = await client.beta.messages.create(params);
-  if (resp.stop_reason === 'refusal') throw new Error('Claude no pudo procesar esta imagen.');
-  if (resp.stop_reason === 'max_tokens') throw new Error('La respuesta quedó incompleta (límite de tokens).');
-  const texto = resp.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-  let datos;
-  try { datos = JSON.parse(texto); } catch { throw new Error('La respuesta de Claude no es un JSON válido.'); }
-  return { datos, uso: resp.usage, modelo: resp.model };
+  let uso = null;
+  // Si la respuesta no trae un JSON válido, se pide una vez más.
+  for (let intento = 1; intento <= 2; intento++) {
+    const resp = await client.beta.messages.create(params);
+    uso = sumarUso(uso || {}, resp.usage || {});
+    if (resp.stop_reason === 'refusal') throw new Error('Claude no pudo procesar esta imagen.');
+    const texto = resp.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+    try {
+      return { datos: extraerJSON(texto), uso, modelo: resp.model };
+    } catch {
+      if (intento === 2) throw new Error(resp.stop_reason === 'max_tokens' ? 'La respuesta quedó incompleta (límite de tokens).' : 'La respuesta de Claude no es un JSON válido.');
+    }
+  }
 }
 
 /** ¿La lectura liviana es suficiente? Pocas casillas dudosas y los totales escritos cuadran. */
@@ -213,12 +246,11 @@ async function contarTokens(rutaImagen, local, precios) {
   const imagen = fs.readFileSync(rutaImagen).toString('base64');
   const r = await client.messages.countTokens({
     model: MODELO,
-    system: [{ type: 'text', text: SISTEMA }],
+    system: [{ type: 'text', text: SISTEMA_COMPLETO }],
     messages: [{ role: 'user', content: [
       { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imagen } },
       { type: 'text', text: contextoLocal(local, precios) },
     ] }],
-    output_config: { format: { type: 'json_schema', schema: ESQUEMA } },
   });
   return r.input_tokens;
 }
@@ -227,7 +259,7 @@ async function contarTokens(rutaImagen, local, precios) {
 async function probarClave() {
   const client = obtenerCliente();
   if (!client) throw new Error('No hay clave configurada.');
-  const r = await client.messages.countTokens({ model: MODELO, system: SISTEMA, messages: [{ role: 'user', content: 'Prueba de conexión' }] });
+  const r = await client.messages.countTokens({ model: MODELO, system: SISTEMA_COMPLETO, messages: [{ role: 'user', content: 'Prueba de conexión' }] });
   return { ok: true, modelo: MODELO, tokensPrompt: r.input_tokens };
 }
 
@@ -247,4 +279,4 @@ function mensajeError(e) {
 
 const esErrorDeConexion = (e) => e instanceof Anthropic.APIConnectionError || e instanceof Anthropic.APIConnectionTimeoutError || e instanceof Anthropic.InternalServerError || e instanceof Anthropic.RateLimitError || (e && e.status === 529);
 
-module.exports = { evaluarLectura, sumarUso, leerHoja, contarTokens, probarClave, esErrorDeConexion, mensajeError, hayClave: () => !!process.env.ANTHROPIC_API_KEY || !!process.env.PF_SIMULAR_IA, MODELO, ESQUEMA };
+module.exports = { extraerJSON, SISTEMA_COMPLETO, evaluarLectura, sumarUso, leerHoja, contarTokens, probarClave, esErrorDeConexion, mensajeError, hayClave: () => !!process.env.ANTHROPIC_API_KEY || !!process.env.PF_SIMULAR_IA, MODELO, ESQUEMA };
