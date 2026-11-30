@@ -260,27 +260,67 @@
   }
 
   // ---------- envío ----------
+  /** Convierte el lienzo final en JPEG. Algunos celulares devuelven null en toBlob: se usa toDataURL como respaldo. */
+  function lienzoAJpeg(c) {
+    return new Promise((ok) => {
+      try {
+        c.toBlob((bl) => {
+          if (bl && bl.size) return ok(bl);
+          try {
+            const url = c.toDataURL('image/jpeg', 0.8);
+            const bin = atob(url.split(',')[1]);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            ok(new Blob([arr], { type: 'image/jpeg' }));
+          } catch (e) { ok(null); }
+        }, 'image/jpeg', 0.8);
+      } catch (e) { ok(null); }
+    });
+  }
+
+  let pendiente = null; // foto lista que no se pudo enviar (para reintentar sin tomarla otra vez)
+  async function enviar(blob, local, fecha) {
+    const ctrl = new AbortController();
+    const espera = setTimeout(() => ctrl.abort(), 60000);
+    try {
+      const r = await fetch('/api/movil/escaneo?t=' + encodeURIComponent(token), {
+        method: 'POST', body: blob, signal: ctrl.signal,
+        headers: { 'content-type': 'image/jpeg', 'x-local': local, 'x-fecha': fecha },
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(`${d.error || 'el PC respondió con un error'} (código ${r.status})`);
+      return d;
+    } catch (e) {
+      if (e.name === 'AbortError') throw new Error('el PC tardó demasiado en responder (más de 60 segundos)');
+      if (e instanceof TypeError) throw new Error('no hay conexión con el PC. Revisa que el celular siga en la misma red y que la app esté abierta en el PC');
+      throw e;
+    } finally { clearTimeout(espera); }
+  }
+
   $('btn-enviar').onclick = async () => {
     const b = $('btn-enviar');
     b.disabled = true;
     cargando(true, 'Enviando al PC…');
     try {
-      const blob = await new Promise((ok) => $('final').toBlob(ok, 'image/jpeg', 0.8));
-      const r = await fetch('/api/movil/escaneo?t=' + encodeURIComponent(token), {
-        method: 'POST', body: blob,
-        headers: { 'content-type': 'image/jpeg', 'x-local': estado.local, 'x-fecha': $('fecha').value || hoy() },
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Error ' + r.status);
-      const nombre = (document.querySelector(`.local[data-id="${estado.local}"]`) || {}).textContent || '';
+      const blob = pendiente ? pendiente.blob : await lienzoAJpeg($('final'));
+      if (!blob || !blob.size) throw new Error('el celular no pudo preparar la imagen. Prueba "Tomar otra" o activa "Blanco y negro"');
+      const local = pendiente ? pendiente.local : estado.local;
+      const fecha = pendiente ? pendiente.fecha : ($('fecha').value || hoy());
+      pendiente = { blob, local, fecha };
+      const d = await enviar(blob, local, fecha);
+      pendiente = null;
+      b.textContent = 'Enviar al PC';
+      const nombre = (document.querySelector(`.local[data-id="${local}"]`) || {}).textContent || '';
       estado.enviadas.unshift({ id: d.id, nombre, estado: 'pendiente', kb: Math.round(blob.size / 1024) });
       pintarEnviadas();
       toast('Enviada. El PC la está leyendo.', 'ok');
       paso('paso-inicio');
     } catch (e) {
-      toast('No se pudo enviar: ' + e.message + '. Revisa la conexión con el PC e inténtalo de nuevo.', 'error', 7000);
+      b.textContent = 'Reintentar envío';
+      toast('No se pudo enviar: ' + e.message + '.', 'error', 12000);
     } finally { b.disabled = false; cargando(false); }
   };
+  $('btn-otra').addEventListener('click', () => { pendiente = null; $('btn-enviar').textContent = 'Enviar al PC'; });
 
   const TEXTOS = { pendiente: 'En cola', leyendo: 'Leyendo…', listo: 'Lista en el PC', error: 'Error al leer', sin_conexion: 'Esperando internet', sin_clave: 'En cola (falta clave)' };
   function pintarEnviadas() {

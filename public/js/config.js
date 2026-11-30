@@ -141,6 +141,18 @@ export async function mostrar(v, app) {
           app.estado.respaldo ? el('span.ayuda', 'Último: ' + new Date(app.estado.respaldo.fecha).toLocaleString('es-CO')) : null)),
 
       el('section.tarjeta',
+        el('div.tarjeta-cab', el('h2', 'Registro de errores')),
+        el('p.ayuda', 'Si algo falla (una foto que no sube o no se lee), aquí queda anotado. Sirve para enviarlo a soporte.'),
+        el('div.fila-acciones', el('button.btn', { type: 'button', onclick: async () => {
+          const r = await api('/registro');
+          modal('Registro de errores', [
+            el('p.ayuda', r.archivo),
+            r.lineas.length ? el('pre.registro', r.lineas.join('\n')) : el('p', 'No hay errores registrados.'),
+            r.lineas.length ? el('div.acciones', el('button.btn', { type: 'button', onclick: () => navigator.clipboard.writeText(r.lineas.join('\n')).then(() => aviso('Registro copiado', 'ok')) }, 'Copiar')) : null,
+          ], { ancho: true });
+        } }, icono('nota'), 'Ver registro'))),
+
+      el('section.tarjeta',
         el('div.tarjeta-cab', el('h2', 'Restablecer')),
         el('p.ayuda', 'Vuelve a los locales y precios originales del Excel. No borra las cuentas guardadas.'),
         el('button.btn', { type: 'button', onclick: async () => { if (await confirmar('¿Restablecer la configuración original?', 'Restablecer')) { await api('/config/restablecer', { method: 'POST' }); app.dia = null; mostrar(v, app); } } }, icono('recargar'), 'Restablecer configuración')),

@@ -390,6 +390,7 @@ async function procesarCola() {
           break;
         }
         db.ejecutar("UPDATE escaneos SET estado = 'error', error = ? WHERE id = ?", [claude.mensajeError(err), e.id]);
+        registrar(`Error leyendo el escaneo ${e.id}: ${err.status || ''} ${err.message}`);
         console.error('Error leyendo escaneo', e.id, err.message);
       }
       avisarEscaneo(e.id);
@@ -404,6 +405,16 @@ function estadoCola() {
   const r = {};
   for (const f of filas) r[f.estado] = f.n;
   return r;
+}
+
+// ---------- registro de errores (datos/registro.log) ----------
+function registrar(texto) {
+  try {
+    const archivo = path.join(DATOS, 'registro.log');
+    fs.appendFileSync(archivo, `${new Date().toISOString()} ${texto}\n`);
+    const st = fs.statSync(archivo);
+    if (st.size > 512 * 1024) fs.writeFileSync(archivo, fs.readFileSync(archivo, 'utf8').slice(-256 * 1024));
+  } catch { /* sin registro */ }
 }
 
 // ---------- servidor ----------
@@ -425,7 +436,11 @@ async function iniciar(opciones = {}) {
   if (!token) { token = crypto.randomBytes(9).toString('base64url'); ponerValorConfig('token', token); }
   const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
   const tokenValido = (t) => typeof t === 'string' && t.length > 0 && crypto.timingSafeEqual(hash(t), hash(token));
-  const soloCelular = (req, res, next) => (tokenValido(req.query.t || req.get('x-token')) || esLocal(req) ? next() : res.status(401).json({ error: 'Código QR vencido. Escanea de nuevo el QR del PC.' }));
+  const soloCelular = (req, res, next) => {
+    if (tokenValido(req.query.t || req.get('x-token')) || esLocal(req)) return next();
+    registrar(`Celular rechazado (código QR vencido) desde ${req.socket.remoteAddress} en ${req.path}`);
+    res.status(401).json({ error: 'Código QR vencido. Escanea de nuevo el QR del PC.' });
+  };
 
   const app = express();
   app.disable('x-powered-by');
@@ -451,7 +466,7 @@ async function iniciar(opciones = {}) {
     res.json({ negocio: c.negocio, hoy: fechaLocal(), locales: c.locales.filter((l) => l.activo !== false).map((l) => ({ id: l.id, nombre: l.nombre, grupo: l.grupo })) });
   });
   app.post('/api/movil/escaneo', soloCelular, express.raw({ type: ['image/jpeg', 'image/*', 'application/octet-stream'], limit: '20mb' }), (req, res) => {
-    if (!req.body || !req.body.length) return res.status(400).json({ error: 'No llegó la foto.' });
+    if (!req.body || !req.body.length) { registrar(`Foto vacía desde el celular (${req.get('content-type')})`); return res.status(400).json({ error: 'No llegó la foto.' }); }
     const config = leerConfig();
     const localId = req.get('x-local') || '';
     const local = config.locales.find((l) => l.id === localId) ? localId : null;
@@ -474,7 +489,7 @@ async function iniciar(opciones = {}) {
 
   api.get('/estado', (req, res) => {
     const clave = process.env.ANTHROPIC_API_KEY || '';
-    res.json({ hoy: fechaLocal(), clave: !!clave, claveFin: clave ? clave.slice(-4) : '', modelo: claude.MODELO, cola: estadoCola(), respaldo: ultimoRespaldo, datos: DATOS });
+    res.json({ registro: path.join(DATOS, 'registro.log'), hoy: fechaLocal(), clave: !!clave, claveFin: clave ? clave.slice(-4) : '', modelo: claude.MODELO, cola: estadoCola(), respaldo: ultimoRespaldo, datos: DATOS });
   });
   api.get('/config', (req, res) => res.json(leerConfig()));
   api.put('/config', (req, res) => {
@@ -661,17 +676,24 @@ async function iniciar(opciones = {}) {
     const archivo = `${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
     fs.writeFileSync(path.join(DIR_ESCANEOS, archivo), req.body);
     const fecha = esFecha(req.get('x-fecha')) ? req.get('x-fecha') : fechaLocal();
-    const id = db.ejecutar("INSERT INTO escaneos (local, fecha, archivo, estado, creado) VALUES (?, ?, ?, 'pendiente', ?)", [req.get('x-local') || null, fecha, archivo, ahora()]);
+    const lid = req.get('x-local') || '';
+    const id = db.ejecutar("INSERT INTO escaneos (local, fecha, archivo, estado, creado) VALUES (?, ?, ?, 'pendiente', ?)", [leerConfig().locales.some((l) => l.id === lid) ? lid : null, fecha, archivo, ahora()]);
     avisarEscaneo(id);
     setImmediate(procesarCola);
     res.json({ id });
   });
 
   api.post('/respaldo', (req, res) => res.json(respaldar()));
+  api.get('/registro', (req, res) => {
+    const archivo = path.join(DATOS, 'registro.log');
+    const lineas = fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8').trim().split('\n').filter(Boolean).slice(-60).reverse() : [];
+    res.json({ archivo, lineas });
+  });
 
   app.use('/api', api);
   app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
     console.error(err);
+    registrar(`${req.method} ${req.path} → ${err.status || 500}: ${err.message}`);
     res.status(err.status || 500).json({ error: err.type === 'entity.too.large' ? 'La foto es demasiado grande.' : 'Error interno: ' + err.message });
   });
 

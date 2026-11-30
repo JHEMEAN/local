@@ -409,6 +409,7 @@ ul.notas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .chip-edit input.c { width: 92px; border: 0; height: 32px; box-shadow: none; }
 .chip-edit .btn-icono { width: 26px; height: 26px; }
 input.color { width: 44px; height: 34px; padding: 2px; border: 1px solid var(--borde-2); border-radius: var(--radio-2); background: #fff; cursor: pointer; }
+pre.registro { max-height: 360px; overflow: auto; margin: 0; padding: 12px; border-radius: var(--radio-2); background: var(--fondo-2); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
 .destinos { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .check-chico { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .check-chico .ico { width: 14px; height: 14px; color: #e0a800; }

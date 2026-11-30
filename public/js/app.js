@@ -228,15 +228,35 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('beforeunload', (e) => { if (app.sucio.size) { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- escaneos ----------
+/** Convierte cualquier imagen (PNG, WebP, JPEG grande…) a JPEG de máximo 1.500 px antes de subirla. */
+async function aJpeg(archivo) {
+  try {
+    const bmp = await createImageBitmap(archivo);
+    const esc = Math.min(1, 1500 / Math.max(bmp.width, bmp.height));
+    const c = el('canvas', { width: Math.round(bmp.width * esc), height: Math.round(bmp.height * esc) });
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const bl = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+    return bl || archivo;
+  } catch (e) {
+    return archivo; // el servidor lo intentará con el archivo original
+  }
+}
+
 function subirFoto() {
   const inp = el('input', { type: 'file', accept: 'image/*', multiple: true });
   inp.onchange = async () => {
+    const local = app.local && app.local !== CIERRE ? app.local : '';
+    let bien = 0;
     for (const f of inp.files) {
       try {
-        await fetch('/api/escaneos', { method: 'POST', headers: { 'content-type': f.type || 'image/jpeg', 'x-local': app.local, 'x-fecha': app.fecha }, body: f });
-      } catch (e) { aviso('No se pudo subir la foto: ' + e.message, 'error'); }
+        const cuerpo = await aJpeg(f);
+        const r = await fetch('/api/escaneos', { method: 'POST', headers: { 'content-type': 'image/jpeg', 'x-local': local, 'x-fecha': app.fecha }, body: cuerpo });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || `código ${r.status}`);
+        bien++;
+      } catch (e) { aviso(`No se pudo subir "${f.name}": ${e.message}`, 'error', { duracion: 12000 }); }
     }
-    aviso('Foto recibida: la IA la está leyendo…', 'ia');
+    if (bien) aviso(bien > 1 ? `${bien} fotos recibidas: la IA las está leyendo…` : 'Foto recibida: la IA la está leyendo…', 'ia');
     actualizarContador();
   };
   inp.click();
