@@ -63,3 +63,34 @@ test('La versión liviana gasta menos tokens de imagen', () => {
   const r = imagen.reducir(fs.readFileSync(FOTO), 1000);
   assert.ok(imagen.tokensImagen(r.ancho, r.alto) < imagen.tokensImagen(1200, 1600) * 0.6);
 });
+
+test('El esquema de lectura no tiene tipos unión (la API acepta máximo 16; usamos 0)', () => {
+  let uniones = 0;
+  const recorrer = (x) => {
+    if (Array.isArray(x)) return x.forEach(recorrer);
+    if (x && typeof x === 'object') {
+      if (x.anyOf || x.oneOf || Array.isArray(x.type)) uniones++;
+      Object.values(x).forEach(recorrer);
+    }
+  };
+  recorrer(claude.ESQUEMA);
+  assert.strictEqual(uniones, 0);
+});
+
+test('Lectura en el formato nuevo (listas de 0 o 1, ceros y textos vacíos) llena igual las casillas', () => {
+  const P = require('../shared/plantillas'), C = require('../shared/calculos'), E = require('../shared/escaneo');
+  const config = P.configPorDefecto();
+  const terminal = config.locales.find((l) => l.id === 'terminal');
+  const viejo = require('./fotos/terminal.json');
+  const nuevo = JSON.parse(JSON.stringify(viejo));
+  nuevo.local_escrito = ''; nuevo.fecha_escrita = '27 Nov 2026';
+  for (const k of ['pollos_promedio', 'sobro_ayer', 'recibido_otro_local', 'sobra_enteros_promedio_cantidad', 'pollos_partidos', 'pollos_partidos_a_lo_largo', 'llevado_otros', 'efectivo_contado']) nuevo[k] = nuevo[k] ? [nuevo[k]] : [];
+  nuevo.sobra_partido = nuevo.sobra_partido.map((f) => ({ ...f, precio: f.precio ?? 0 }));
+  nuevo.ventas_anotadas = nuevo.ventas_anotadas.map((v) => ({ ...v, precio: v.precio ?? 0 }));
+  const a = C.calcular(E.aplicar(P.cuentaVacia(config, terminal), viejo).cuenta);
+  const b = C.calcular(E.aplicar(P.cuentaVacia(config, terminal), nuevo).cuenta);
+  assert.strictEqual(b.venta, 83000);
+  assert.strictEqual(b.venta, a.venta);
+  assert.strictEqual(b.pollosPartidos, 5);
+  assert.strictEqual(b.sobraPartido, a.sobraPartido); // precio 0 = "no escrito": usa el precio configurado
+});

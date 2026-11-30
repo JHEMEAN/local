@@ -55,7 +55,26 @@
    * @param {object} [opciones] { escaneoId }
    * @returns {{cuenta, marcas: Object<string,string>, avisos: string[], validacion: Array, repetido: boolean}}
    */
-  function aplicar(cuenta, ex, opciones = {}) {
+  /**
+   * El esquema de la IA no usa null: los datos únicos vienen en listas de 0 o 1 elementos, los textos ausentes
+   * como "" y los números no escritos como 0. Aquí se pasan al formato interno (objeto o null). Acepta ambos formatos.
+   */
+  const UNICOS = ['pollos_promedio', 'sobro_ayer', 'recibido_otro_local', 'sobra_enteros_promedio_cantidad', 'pollos_partidos', 'pollos_partidos_a_lo_largo', 'llevado_otros', 'efectivo_contado'];
+  const cero = (v) => (typeof v === 'number' && v !== 0 ? v : null);
+  function normalizarLectura(ex) {
+    const e = Object.assign({}, ex || {});
+    for (const k of UNICOS) if (Array.isArray(e[k])) e[k] = e[k][0] || null;
+    for (const k of ['local_escrito', 'fecha_escrita']) if (e[k] === '') e[k] = null;
+    const sinPrecio = (f) => ({ ...f, precio: cero(f.precio) });
+    for (const k of ['adicionales', 'sobra_partido']) if (Array.isArray(e[k])) e[k] = e[k].map(sinPrecio);
+    if (Array.isArray(e.envios)) e.envios = e.envios.map((v) => ({ ...v, piezas: (v.piezas || []).map(sinPrecio), partido_valor: cero(v.partido_valor), valor: cero(v.valor) }));
+    if (Array.isArray(e.ventas_anotadas)) e.ventas_anotadas = e.ventas_anotadas.map((v) => ({ ...v, cantidad: cero(v.cantidad), precio: cero(v.precio) }));
+    if (Array.isArray(e.ventas_tienda)) e.ventas_tienda = e.ventas_tienda.map((v) => ({ ...v, cantidad: cero(v.cantidad) }));
+    return e;
+  }
+
+  function aplicar(cuenta, exOriginal, opciones = {}) {
+    const ex = normalizarLectura(exOriginal);
     const c = JSON.parse(JSON.stringify(cuenta));
     const marcas = {};
     const avisos = [];
@@ -267,5 +286,5 @@
     });
   }
 
-  return { aplicar, validar, buscarProducto, emparejar, normal, esDeuda };
+  return { normalizarLectura, aplicar, validar, buscarProducto, emparejar, normal, esDeuda };
 });

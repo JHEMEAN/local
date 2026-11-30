@@ -370,7 +370,7 @@ async function procesarCola() {
         const r = await claude.leerHoja(path.join(DIR_ESCANEOS, db.uno('SELECT archivo FROM escaneos WHERE id = ?', [e.id]).archivo), ctx, local ? Plantillas.preciosDe(config, local.id) : null, { modo: config.lecturaIA || 'economico' });
         if (r.lectura) r.uso = { ...(r.uso || {}), lectura: r.lectura };
         let localId = e.local;
-        if (!localId && r.datos.local_escrito) {
+        if (!localId && r.datos.local_escrito && r.datos.local_escrito.trim()) {
           const Esc = require('../shared/escaneo');
           const i = Esc.buscarProducto(config.locales, r.datos.local_escrito);
           if (i >= 0) localId = config.locales[i].id;

@@ -28,53 +28,56 @@ Cómo escriben:
 Reglas:
 - Números: valores en pesos como número entero sin puntos ("67.000" -> 67000; "2.800" -> 2800). Cantidades pueden tener decimales (11,5 -> 11.5).
 - Nunca escribas valores negativos. Una deuda o un préstamo se escribe con su valor positivo y el concepto lo indica.
-- Si un dato no aparece, usa null o una lista vacía. Nunca inventes.
+- Si un dato no aparece: lista vacía (también en los campos de un solo dato, como sobro_ayer o pollos_partidos, que son listas de 0 o 1 elementos), texto vacío "" o el número 0 cuando un precio, cantidad o valor no está escrito. Nunca inventes.
 - confianza: "alta" si se lee claramente, "media" si hay alguna duda, "baja" si es casi ilegible o es una interpretación tuya.
 - Si la hoja trae totales escritos (venta total, debe haber, hay en efectivo, falta o sobra, total traído, total sobra), cópialos en totales_escritos.
 - Para nombres de productos usa el nombre más parecido de la lista de productos conocidos que se te da, si corresponde.
 - observaciones: texto breve con lo importante que no cabe en otro campo (notas al margen, tachones, datos dudosos). Vacío si no hay nada.`;
 
+// Esquema SIN tipos unión (anyOf / null): la API limita los parámetros con unión a 16 y su costo de compilación crece mucho.
+// Por eso: un dato que puede faltar va en una lista de 0 o 1 elementos; un texto ausente es ""; un número no escrito es 0.
+// (shared/escaneo.js normaliza esto antes de llenar las casillas.)
 const conf = { type: 'string', enum: ['alta', 'media', 'baja'] };
 const obj = (props) => ({ type: 'object', properties: props, required: Object.keys(props), additionalProperties: false });
-const nulo = (s) => ({ anyOf: [s, { type: 'null' }] });
+const lista = (s) => ({ type: 'array', items: s });
 const celda = obj({ valor: { type: 'number' }, confianza: conf });
+const unaCelda = lista(celda); // 0 o 1 elementos
 const filaPrecio = obj({ precio: { type: 'number' }, cantidad: { type: 'number' }, confianza: conf });
-const filaProd = obj({ nombre: { type: 'string' }, precio: nulo({ type: 'number' }), cantidad: { type: 'number' }, confianza: conf });
+const filaProd = obj({ nombre: { type: 'string' }, precio: { type: 'number' }, cantidad: { type: 'number' }, confianza: conf });
 const concepto = obj({ concepto: { type: 'string' }, valor: { type: 'number' }, confianza: conf });
 const denom = obj({ denominacion: { type: 'number' }, cantidad: { type: 'number' }, confianza: conf });
-const lista = (s) => ({ type: 'array', items: s });
 
 const ESQUEMA = obj({
-  local_escrito: nulo({ type: 'string' }),
-  fecha_escrita: nulo({ type: 'string' }),
+  local_escrito: { type: 'string' },
+  fecha_escrita: { type: 'string' },
   pollos_entregados: lista(filaPrecio),
-  pollos_promedio: nulo(obj({ precio: { type: 'number' }, cantidad: { type: 'number' }, confianza: conf })),
+  pollos_promedio: lista(obj({ precio: { type: 'number' }, cantidad: { type: 'number' }, confianza: conf })),
   adicionales: lista(filaProd),
-  sobro_ayer: nulo(celda),
-  recibido_otro_local: nulo(celda),
+  sobro_ayer: unaCelda,
+  recibido_otro_local: unaCelda,
   sobra_enteros: lista(filaPrecio),
-  sobra_enteros_promedio_cantidad: nulo(celda),
+  sobra_enteros_promedio_cantidad: unaCelda,
   sobra_partido: lista(filaProd),
-  pollos_partidos: nulo(celda),
-  pollos_partidos_a_lo_largo: nulo(celda),
-  llevado_otros: nulo(celda),
+  pollos_partidos: unaCelda,
+  pollos_partidos_a_lo_largo: unaCelda,
+  llevado_otros: unaCelda,
   envios: lista(obj({
     destino_escrito: { type: 'string' },
     pollos: lista(filaPrecio),
     piezas: lista(filaProd),
-    partido_valor: nulo({ type: 'number' }),
-    valor: nulo({ type: 'number' }),
+    partido_valor: { type: 'number' },
+    valor: { type: 'number' },
     confianza: conf,
   })),
-  ventas_anotadas: lista(obj({ producto: { type: 'string' }, cantidad: nulo({ type: 'number' }), precio: nulo({ type: 'number' }), confianza: conf })),
+  ventas_anotadas: lista(obj({ producto: { type: 'string' }, cantidad: { type: 'number' }, precio: { type: 'number' }, confianza: conf })),
   fuera_caja: lista(concepto),
   dinero_adicional: lista(concepto),
   billetes: lista(denom),
   monedas: lista(denom),
-  efectivo_contado: nulo(celda),
+  efectivo_contado: unaCelda,
   ventas_despues: lista(celda),
   costos: lista(concepto),
-  ventas_tienda: lista(obj({ producto: { type: 'string' }, cantidad: nulo({ type: 'number' }), valor: { type: 'number' }, confianza: conf })),
+  ventas_tienda: lista(obj({ producto: { type: 'string' }, cantidad: { type: 'number' }, valor: { type: 'number' }, confianza: conf })),
   totales_escritos: lista(obj({ concepto: { type: 'string', enum: ['venta_total', 'debe_haber', 'hay_efectivo', 'falta_sobra', 'total_traido', 'total_sobra', 'otro'] }, valor: { type: 'number' }, confianza: conf })),
   observaciones: { type: 'string' },
 });
@@ -236,6 +239,9 @@ function mensajeError(e) {
   if (/credit balance|billing|saldo/i.test(texto)) return 'Se acabó el saldo de la API. Recarga en platform.claude.com → Billing y luego toca "Reintentar".';
   if (e instanceof Anthropic.NotFoundError || (e && e.status === 404)) return `El modelo "${MODELO}" no está disponible para esta cuenta.`;
   if (e && e.status === 413) return 'La foto es demasiado grande para la API.';
+  // Errores de la API: mostrar solo el mensaje, sin el JSON completo.
+  const interno = e && e.error && e.error.error && e.error.error.message;
+  if (interno) return `La API de Claude rechazó la lectura (${e.status}): ${interno}`;
   return texto;
 }
 
