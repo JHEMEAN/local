@@ -1,6 +1,6 @@
 {
   "name": "punto-fresco",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Cuentas diarias de Punto Fresco: escaneo de hojas con el celular, lectura con Claude y cálculos en el PC",
   "main": "electron/main.js",
   "scripts": {

@@ -60,7 +60,7 @@ export async function mostrar(v, app) {
       el('section.tarjeta',
         el('div.tarjeta-cab', el('h2', 'Locales y grupos')),
         el('div.tabla-scroll', el('table.datos.editable',
-          el('thead', el('tr', ['Local', 'Color', 'Tipo', 'Grupo', 'Le envía a', 'Activo'].map((h) => el('th', h)))),
+          el('thead', el('tr', ['Local', 'Color', 'Tipo', 'Grupo', 'Le envía a', 'Retoma "sobró ayer"', 'Activo'].map((h) => el('th', h)))),
           el('tbody', cfg.locales.map((l) => el('tr',
             el('td', txt(l, 'nombre', 'Nombre del local')),
             el('td', el('input.color', { type: 'color', value: l.color || '#ffffff', 'aria-label': `Color de fondo de ${l.nombre}`, title: 'Color de fondo de la pestaña', oninput: (e) => { l.color = e.target.value; marcar(); } })),
@@ -73,6 +73,7 @@ export async function mostrar(v, app) {
                 if (e.target.checked) l.enviaA.push(x.id);
                 marcar();
               } }), x.nombre))) : el('span.ayuda', '—')),
+            el('td', l.tipo === 'principal' || l.tipo === 'satelite' ? el('input', { type: 'checkbox', checked: l.arrastraSobra !== false, title: 'Si la hoja ya incluye los pollos que sobraron en la lista de entregados, déjalo sin marcar', 'aria-label': 'Retoma sobró ayer', onchange: (e) => { l.arrastraSobra = e.target.checked; marcar(); } }) : el('span.ayuda', '—')),
             el('td', el('input', { type: 'checkbox', checked: l.activo !== false, 'aria-label': 'Activo', onchange: (e) => { l.activo = e.target.checked; marcar(); } }))))))),
         el('div.fila-acciones',
           el('button.btn.btn-texto', { type: 'button', onclick: () => {

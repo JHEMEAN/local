@@ -68,6 +68,12 @@ function leerConfig() {
     c.version = 8;
     guardarConfig(c);
   }
+  if ((c.version || 1) < 9) {
+    // v9: solo el Local Principal arrastra "sobró ayer"
+    for (const l of c.locales) if (l.arrastraSobra === undefined) l.arrastraSobra = l.tipo === 'principal';
+    c.version = 9;
+    guardarConfig(c);
+  }
   for (const l of c.locales) if (!Array.isArray(l.enviaA)) l.enviaA = l.enviaA ? [l.enviaA] : [];
   return c;
 }
@@ -183,7 +189,11 @@ function filaCuenta(local, fecha) {
 function aplicarAutos(datos, local, fecha, config) {
   const autos = {};
   if (datos.tipo === 'arqueo' || datos.tipo === 'tienda') return autos;
-  if (!datos.sobroAyer || !datos.sobroAyer.manual) {
+  if (local.arrastraSobra === false) {
+    // La hoja de este local ya trae los pollos que sobraron dentro de los entregados: no se retoma "sobró ayer".
+    if (!datos.sobroAyer || !datos.sobroAyer.manual) datos.sobroAyer = { valor: null, manual: false, noAplica: true };
+    autos.sobroAyer = { noAplica: true };
+  } else if (!datos.sobroAyer || !datos.sobroAyer.manual) {
     const prev = db.uno('SELECT fecha, datos FROM cuentas WHERE local = ? AND fecha < ? ORDER BY fecha DESC LIMIT 1', [local.id, fecha]);
     const valor = prev ? Calculos.sobraParaManana(json(prev.datos)) : null;
     datos.sobroAyer = { valor, manual: false };
@@ -201,10 +211,12 @@ function aplicarAutos(datos, local, fecha, config) {
     for (const e of emisores) {
       const f = filaCuenta(e.id, fecha);
       if (!f) continue;
-      total += Calculos.enviadoA(Plantillas.normalizarCuenta(json(f.datos), config, e), local.id);
-      de.push(e.nombre);
+      const v = Calculos.enviadoA(Plantillas.normalizarCuenta(json(f.datos), config, e), local.id);
+      total += v;
+      de.push({ local: e.id, nombre: e.nombre, valor: v });
     }
-    datos.recibido = { valor: de.length ? total : null, manual: false };
+    // Se guarda el total y, por separado, cuánto llegó de cada local.
+    datos.recibido = { valor: de.length ? total : null, manual: false, de };
   }
   if (emisores.length) autos.recibido = { de: emisores.filter((e) => filaCuenta(e.id, fecha)).map((e) => e.nombre), esperados: emisores.map((e) => e.nombre) };
   return autos;

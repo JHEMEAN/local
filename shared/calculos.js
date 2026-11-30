@@ -198,7 +198,7 @@
       const s = c.sobraEnteros || {};
       const llenoSobra = (s.filas || []).some((f) => tiene(f.cantidad)) || tiene(s.promedioCantidad) || (c.sobraPartido || []).some((x) => tiene(x.cantidad));
       if (!llenoSobra) faltan.push('Sobra del día');
-      if (!tiene(c.sobroAyer && c.sobroAyer.valor)) faltan.push('Sobró ayer');
+      if (!(c.sobroAyer && c.sobroAyer.noAplica) && !tiene(c.sobroAyer && c.sobroAyer.valor)) faltan.push('Sobró ayer');
     }
     const a = c.arqueo || {};
     const llenoArqueo = (a.billetes || []).some((b) => tiene(b.cantidad)) || (a.monedas || []).some((m) => tiene(m.cantidad)) || tiene(a.totalDirecto);
@@ -233,7 +233,8 @@
    * @param cuentas   [{local, fecha, datos}] del período
    * @param previos   {localId: pollos que quedaron al cierre anterior al período}
    */
-  function pollosVendidosPorLocal(cuentas, previos) {
+  function pollosVendidosPorLocal(cuentas, previos, sinArrastre) {
+    const noArrastra = new Set(sinArrastre || []);
     const porFecha = {};
     for (const cu of cuentas) (porFecha[cu.fecha] = porFecha[cu.fecha] || []).push(cu);
     const recibidos = (local, fecha) => suma(porFecha[fecha] || [], (cu) => {
@@ -249,7 +250,8 @@
       let total = 0;
       for (const cu of lista) {
         const r = calcular(cu.datos);
-        total += quedaron + r.pollosEntregados + recibidos(local, cu.fecha) - r.pollosSobrantes;
+        // En los locales que no arrastran la sobra, los pollos que quedaron vienen otra vez en la lista de entregados.
+        total += (noArrastra.has(local) ? 0 : quedaron) + r.pollosEntregados + recibidos(local, cu.fecha) - r.pollosSobrantes;
         quedaron = inventarioPollos(cu.datos);
       }
       res[local] = Math.max(0, total);
@@ -329,7 +331,7 @@
     }
 
     // Costo del pollo: pollos vendidos en el período × costo promedio por pollo (configurable por local).
-    const vendidos = pollosVendidosPorLocal(cuentas, extra.pollosPrevios);
+    const vendidos = pollosVendidosPorLocal(cuentas, extra.pollosPrevios, locales.filter((l) => l.arrastraSobra === false).map((l) => l.id));
     for (const [local, cant] of Object.entries(vendidos)) {
       const L = porLocal[local];
       if (!L) continue;

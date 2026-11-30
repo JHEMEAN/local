@@ -228,6 +228,9 @@ input.c.conf-baja { border: 2px dashed var(--rojo); background-color: var(--rojo
 
 .auto { padding: 12px; border: 1px solid var(--borde); border-radius: var(--radio-2); background: var(--fondo); display: grid; gap: 4px; }
 .auto.manual { border-color: var(--amarillo); background: var(--amarillo-claro); }
+.auto.no-aplica { background: var(--fondo-2); border-style: dashed; }
+.desglose { display: grid; gap: 2px; padding: 6px 2px 2px; }
+.desglose .linea { padding: 2px 0; }
 .auto-info { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--texto-2); }
 .auto-info span { display: inline-flex; align-items: center; gap: 5px; }
 .auto-info .ico { width: 13px; height: 13px; }

@@ -343,3 +343,18 @@ test('5 casillas de Nequi fijas en todos los locales (también en cuentas guarda
   assert.strictEqual(vieja.fueraCaja[0].valor, 47000);
   assert.ok(config.locales.every((l) => /^#[0-9a-f]{6}$/i.test(l.color)));
 });
+
+test('Mercado y Terminal no retoman "sobró ayer": los pollos que sobraron vienen en la lista de entregados', () => {
+  assert.strictEqual(local('principal').arrastraSobra, true);
+  assert.strictEqual(local('mercado').arrastraSobra, false);
+  assert.strictEqual(local('terminal').arrastraSobra, false);
+  const d1 = P.cuentaVacia(config, local('mercado'));
+  fila(d1.entregados.filas, 23000).cantidad = 30; fila(d1.sobraEnteros.filas, 23000).cantidad = 4;
+  const d2 = P.cuentaVacia(config, local('mercado'));
+  fila(d2.entregados.filas, 23000).cantidad = 24; // incluye los 4 que sobraron ayer
+  fila(d2.sobraEnteros.filas, 23000).cantidad = 2;
+  d2.sobroAyer = { valor: null, manual: false, noAplica: true };
+  assert.ok(!C.pendientes(d2).includes('Sobró ayer'));
+  const v = C.pollosVendidosPorLocal([{ local: 'mercado', fecha: '2026-11-02', datos: d1 }, { local: 'mercado', fecha: '2026-11-03', datos: d2 }], { mercado: 5 }, ['mercado']);
+  assert.strictEqual(v.mercado, (30 - 4) + (24 - 2)); // no se cuentan dos veces los 4 que sobraron
+});

@@ -62,7 +62,8 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Partidos "a lo largo" cuentan 0,5.
 - Caja: `Debe haber = Venta − (Nequi + fiados + otros fuera de caja) + dinero adicional (abonos de fiados, adelantos)`; `Falta/Sobra = Efectivo contado − Debe haber` (positivo sobra, negativo falta).
 - Arqueo por billetes (100k…2k) y monedas (1000…100), o un total contado directo; más ventas hechas después de contar.
-- "Sobró ayer" se arrastra automáticamente del día anterior del mismo local.
+- "Sobró ayer" se arrastra automáticamente SOLO en el Local Principal (`locales[].arrastraSobra`). En Mercado y Terminal la hoja ya incluye los pollos que sobraron dentro de la lista de entregados: no se retoma (se contaría dos veces). En los pollos vendidos tampoco se suma "quedaron ayer" para esos locales.
+- "Llegó de otros locales" se guarda con el total y el desglose por local de origen (`recibido.de`); la pantalla y el resumen lo muestran por separado.
 
 ## Precios
 - **Todos los precios son editables** y pueden variar por local y por día (tablas de precio por local como valor por defecto, modificable en la cuenta del día).

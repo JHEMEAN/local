@@ -230,11 +230,22 @@ export function crearEditor(o) {
 
       const antes = [];
       const info = o.cuenta.autos || {};
-      antes.push(valorAuto('sobroAyer.valor', 'Sobró ayer', info.sobroAyer && info.sobroAyer.desde ? `Automático · de la cuenta del ${fechaLarga(info.sobroAyer.desde)}` : 'Automático · no hay cuenta del día anterior', autoSobro));
+      if (datos.sobroAyer && datos.sobroAyer.noAplica && !datos.sobroAyer.manual) {
+        antes.push(el('div.auto.no-aplica',
+          el('label.etq', 'Sobró ayer'),
+          el('p.ayuda', 'No se retoma: en este local los pollos que sobraron ya vienen en la lista de entregados.'),
+          el('div.auto-info', el('span'), el('button.btn.btn-texto', { type: 'button', onclick: () => { datos.sobroAyer = { valor: null, manual: true, noAplica: true }; redibujar('sobroAyer.valor'); cambio(); } }, 'Escribir un valor'))));
+      } else antes.push(valorAuto('sobroAyer.valor', 'Sobró ayer', info.sobroAyer && info.sobroAyer.desde ? `Automático · de la cuenta del ${fechaLarga(info.sobroAyer.desde)}` : 'Automático · no hay cuenta del día anterior', autoSobro));
       if (info.recibido) {
         const r = info.recibido || {};
         const texto = (r.esperados || []).length ? (r.de || []).length ? `Automático · lo que mandó ${r.de.join(' y ')}` : `Automático · esperando la cuenta de ${r.esperados.join(' y ')}` : 'Ningún local está configurado para enviar aquí';
-        antes.push(valorAuto('recibido.valor', 'Llegó de otros locales', texto, autoRecibido));
+        const caja = valorAuto('recibido.valor', 'Llegó de otros locales', texto, autoRecibido);
+        // Por separado: cuánto llegó de cada local.
+        const desglose = (datos.recibido && datos.recibido.de) || [];
+        if (desglose.length && !(datos.recibido && datos.recibido.manual)) {
+          caja.insertBefore(el('div.desglose', desglose.map((d) => el('div.linea', el('span', `De ${d.nombre}`), el('span.v', pesos(d.valor))))), caja.querySelector('.auto-info'));
+        }
+        antes.push(caja);
       }
       partes.push(seccion(k++, 'Lo que ya había', 'Estos valores se llenan solos con las otras cuentas. Corrígelos solo si es necesario.', 'totalInicio', el('div.par', antes)));
 
@@ -379,8 +390,10 @@ export function crearEditor(o) {
           linea('Hay en efectivo', pesos(r.hayEfectivo), 'fuerte'),
         ] : [
           linea('Total traído hoy', pesos(r.totalTraido)),
-          linea('+ Sobró ayer', pesos(r.sobroAyer)),
-          r.recibido || (o.cuenta.autos && o.cuenta.autos.recibido) ? linea('+ Llegó de otros locales', pesos(r.recibido)) : null,
+          datos.sobroAyer && datos.sobroAyer.noAplica && !datos.sobroAyer.manual ? null : linea('+ Sobró ayer', pesos(r.sobroAyer)),
+          ((datos.recibido && !datos.recibido.manual && datos.recibido.de) || []).length
+            ? datos.recibido.de.map((d) => linea(`+ Llegó de ${d.nombre}`, pesos(d.valor)))
+            : r.recibido || (o.cuenta.autos && o.cuenta.autos.recibido) ? linea('+ Llegó de otros locales', pesos(r.recibido)) : null,
           linea('= Total inicial', pesos(r.totalInicio), 'fuerte'),
           linea('− Sobra hoy', pesos(r.sobraTotal)),
           linea('+ Cobro de partidos', pesos(r.cobroPartidos)),

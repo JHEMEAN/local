@@ -5,6 +5,8 @@
  * Tipos de local:
  *   - "principal": local de pollo que recibe de otros (ej. Local Principal).
  *   - "satelite":  local de pollo que envía partido/enteros a otros (ej. Mercado, Terminal Pollo).
+ *   arrastraSobra: solo el Local Principal trae automáticamente "sobró ayer"; en el Mercado y el Terminal la hoja
+ *   ya incluye los pollos que sobraron dentro de la lista de entregados (no se retoma para no contarlos dos veces).
  *   Cualquier local de pollo puede enviar a varios destinos (config.locales[].enviaA = [ids]) y recibir de varios.
  *   - "tienda":    tienda con lista de ventas por producto + caja (ej. Mecato, hasta la facturación electrónica).
  *   - "arqueo":    solo conteo de caja.
@@ -74,14 +76,14 @@
 
   function configPorDefecto() {
     return {
-      version: 8,
+      version: 9,
       negocio: 'Punto Fresco',
       grupos: gruposPorDefecto(),
       locales: [
-        { id: 'mercado', nombre: 'Mercado', tipo: 'satelite', grupo: 'gm', activo: true, enviaA: ['principal', 'terminal'], color: COLORES.mercado },
-        { id: 'terminal', nombre: 'Terminal Pollo', tipo: 'satelite', grupo: 'g2', activo: true, enviaA: ['principal'], color: COLORES.terminal },
-        { id: 'mecato', nombre: 'Terminal Mecato', tipo: 'tienda', grupo: 'g2', activo: true, enviaA: [], color: COLORES.mecato },
-        { id: 'principal', nombre: 'Local Principal', tipo: 'principal', grupo: 'g1', activo: true, enviaA: [], color: COLORES.principal },
+        { id: 'mercado', arrastraSobra: false, nombre: 'Mercado', tipo: 'satelite', grupo: 'gm', activo: true, enviaA: ['principal', 'terminal'], color: COLORES.mercado },
+        { id: 'terminal', arrastraSobra: false, nombre: 'Terminal Pollo', tipo: 'satelite', grupo: 'g2', activo: true, enviaA: ['principal'], color: COLORES.terminal },
+        { id: 'mecato', arrastraSobra: false, nombre: 'Terminal Mecato', tipo: 'tienda', grupo: 'g2', activo: true, enviaA: [], color: COLORES.mecato },
+        { id: 'principal', arrastraSobra: true, nombre: 'Local Principal', tipo: 'principal', grupo: 'g1', activo: true, enviaA: [], color: COLORES.principal },
       ],
       precios: {
         principal: { pollos: PRECIOS_POLLO.slice(), precioPromedio: PRECIO_PROMEDIO, adicionales: clonar(ADIC_PRINCIPAL), partido: clonar(PARTIDO_PRINCIPAL), cobroPartido: 4000, costoPollo: COSTO_POLLO },
