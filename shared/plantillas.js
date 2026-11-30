@@ -23,26 +23,31 @@
   const p = (nombre, precio, extra) => Object.assign({ nombre, precio, compra: null, especial: false, alias: [] }, extra || {});
 
   const ADIC_PRINCIPAL = [
-    p('Para partir', 21000), p('Medios pierna', 9000), p('Menudencias', 2000), p('Pechugas', 11000),
-    p('Medios a lo largo', 12000), p('Alas', 3000), p('Pechugas con alas', 13000),
-    p('Trucha', 22000), p('Bagre', 15000), p('Cabezas de pescado', 7000), p('Tilapia', 16000), p('Cachama', 15000),
+    p('Para partir', 21000), p('Medios pierna', 9000), p('Menudencias', 2000), p('Pechugas', 12000),
+    p('Medios a lo largo', 12000), p('Alas', 3000), p('Pechugas con alas', 15000),
+    p('Trucha', 22000), p('Bagre', 14000), p('Cabezas de pescado', 7000), p('Tilapia', 16000), p('Cachama', 15000),
   ];
   const PARTIDO_PRINCIPAL = [
     p('Medios pernil de 9', 9000), p('Medios pernil de 10', 10000, { alias: ['piernas', 'medios de pernil'] }), p('Cuartos', 5000), p('Medios a lo largo', 12000),
-    p('Pechugas de 11', 11000), p('Pechugas de 12', 12000, { alias: ['pechugas'] }), p('Alas', 3000), p('Menudencias', 2000),
-    p('Bandejas', 8000), p('Trucha', 22000), p('Bagre', 15000), p('Cabezas de pescado', 7000),
+    p('Pechugas de 11', 12000), p('Pechugas de 12', 12000, { alias: ['pechugas'] }), p('Alas', 3000), p('Menudencias', 2000),
+    p('Bandejas', 8000), p('Trucha', 22000), p('Bagre', 14000), p('Cabezas de pescado', 7000),
     p('Para partir', 21000), p('Tilapia', 16000), p('Cachama', 15000),
   ];
   const ADIC_SATELITE = [
-    p('Para partir', 21000), p('Menudencias', 2000), p('Pechugas', 11000), p('Alas', 3000), p('Pechugas con alas', 13000),
-    p('Trucha', 22000, { especial: true }), p('Bagre', 15000, { especial: true }), p('Cabezas de pescado', 7000, { especial: true }),
+    p('Para partir', 21000), p('Menudencias', 2000), p('Pechugas', 12000), p('Alas', 3000), p('Pechugas con alas', 15000),
+    p('Trucha', 22000, { especial: true }), p('Bagre', 14000, { especial: true }), p('Cabezas de pescado', 7000, { especial: true }),
   ];
   const PARTIDO_SATELITE = [
     p('Medios pernil de 9', 9000), p('Medios pernil de 10', 10000, { alias: ['piernas', 'medios de pernil'] }), p('Cuartos', 5000),
     p('Medios a lo largo de 11', 11000), p('Medios a lo largo de 12', 12000),
-    p('Pechugas de 10', 10000), p('Pechugas de 11', 12000, { alias: ['pechugas'] }), p('Alas', 3000), p('Menudencias', 2000),
-    p('Bandejas', 7000, { especial: true }), p('Bagre', 15000), p('Trucha', 22000),
+    p('Pechugas de 10', 12000), p('Pechugas de 11', 12000, { alias: ['pechugas'] }), p('Alas', 3000), p('Menudencias', 2000),
+    p('Bandejas', 7000, { especial: true }), p('Bagre', 14000), p('Trucha', 22000),
   ];
+
+  // Sector pescado: se lleva como parte del local, pero con su propia cuenta y ganancia.
+  const PESCADOS = /trucha|bagre|cabeza|tilapia|cachama/i;
+  const esPescado = (x) => (x && x.pescado !== undefined ? !!x.pescado : PESCADOS.test((x && x.nombre) || ''));
+  for (const lista of [ADIC_PRINCIPAL, PARTIDO_PRINCIPAL, ADIC_SATELITE, PARTIDO_SATELITE]) for (const x of lista) x.pescado = PESCADOS.test(x.nombre);
 
   const clonar = (x) => JSON.parse(JSON.stringify(x));
   const CONCEPTOS_GASTO = ['Arriendo', 'Servicios públicos', 'Empleados'];
@@ -62,7 +67,7 @@
 
   function configPorDefecto() {
     return {
-      version: 4,
+      version: 5,
       negocio: 'Punto Fresco',
       grupos: gruposPorDefecto(),
       locales: [
@@ -83,6 +88,8 @@
       // Gastos fijos mensuales (para la ganancia). Terminal y Mecato comparten los gastos del Grupo 2.
       unidadesGasto: unidadesGastoPorDefecto(),
       conceptosGasto: CONCEPTOS_GASTO.slice(),
+      // Ahorro que se separa del cierre definitivo cada día (no se resta de la ganancia).
+      ahorro: { semana: 230000, finDeSemana: 280000 },
       respaldo: { carpeta: '', conservar: 30 },
     };
   }
@@ -95,7 +102,7 @@
   function cuentaVacia(config, local) {
     const pr = preciosDe(config, local.id);
     const filaPollo = (precio) => ({ precio, cantidad: null });
-    const filaProd = (x) => ({ nombre: x.nombre, precio: x.precio, compra: x.compra ?? null, especial: !!x.especial, alias: x.alias || [], cantidad: null });
+    const filaProd = (x) => ({ nombre: x.nombre, precio: x.precio, compra: x.compra ?? null, especial: !!x.especial, pescado: esPescado(x), alias: x.alias || [], cantidad: null });
     if (local.tipo === 'arqueo') {
       return { tipo: 'arqueo', arqueo: arqueoVacio(config), costos: [] };
     }
@@ -124,7 +131,9 @@
       fueraCaja: config.conceptosFueraCaja.map((c) => ({ concepto: c, valor: null })),
       adicionalCaja: [{ concepto: 'Abono de fiado', valor: null }, { concepto: 'Adelanto', valor: null }, { concepto: 'Otros', valor: null }],
       arqueo: arqueoVacio(config),
-      costos: [{ concepto: 'Compra de pescado', valor: null }, { concepto: 'Compra de pescado', valor: null }],
+      facturasPescado: [], // { pescado, valor } — lo que costó cada tanda; los kilos se calculan con el precio por kilo
+      pescadoAyer: { valor: null, manual: false }, // pescado que sobró el día anterior (se llena solo)
+      costos: [],
     };
   }
 
@@ -154,6 +163,9 @@
     delete datos.lleva;
     for (const e of enviosVacios(config, local)) if (!datos.envios.some((x) => x.destino === e.destino)) datos.envios.push(e);
     if (!Array.isArray(datos.ventasAnotadas)) datos.ventasAnotadas = [];
+    if (!Array.isArray(datos.facturasPescado)) datos.facturasPescado = [];
+    if (!datos.pescadoAyer) datos.pescadoAyer = { valor: null, manual: false };
+    for (const x of [...(datos.adicionales || []), ...(datos.sobraPartido || [])]) if (x.pescado === undefined) x.pescado = esPescado(x);
     if (!datos.recibido) datos.recibido = { valor: null, manual: false };
     return datos;
   }
@@ -167,5 +179,5 @@
     };
   }
 
-  return { configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
+  return { esPescado, PESCADOS, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
 });

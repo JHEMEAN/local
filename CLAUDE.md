@@ -67,6 +67,17 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Productos especiales/de temporada (rosados en el Excel): permitir agregarlos con **precio de venta y precio de compra**.
 - Registrar precio de compra donde se tenga (ej. costo de pescado para la contabilidad mensual) para calcular ganancias.
 
+## Cierre definitivo y ahorro
+- Pestaña "Cierre definitivo" (junto a los grupos en Cuentas del día): suma los 3 grupos. Cuántos billetes de 100k y 50k, de 20k y 10k, la suma de esos dos totales y el total de efectivo entregado.
+- Ahorro: se separa del cierre de cada día con cuentas: 230.000 de lunes a viernes, 280.000 sábados y domingos (`config.ahorro`). NO se resta de la ganancia; el análisis semanal/mensual muestra el acumulado.
+
+## Sector pescado
+- Trucha, bagre, cabezas de pescado, tilapia y cachama (`pescado: true` en el producto). Es parte de la venta del Local Principal, pero se entrega su resultado aparte.
+- Venta de pescado = pescado que sobró ayer (automático) + traído hoy − sobra hoy. Ganancia = venta − facturas.
+- Facturas de pescado por tanda (`facturasPescado`): kilos = valor / precio por kilo (precio de compra del producto; si no hay, el de venta). Ej. factura de trucha de 200.000 a 20.000/kg = 10 kg.
+- El costo del pescado sale solo de las facturas (no de precio de compra × cantidad).
+- Precios (v5): pechugas 12.000, pechugas con alas 15.000, bagre 14.000.
+
 ## Gastos fijos y ganancia
 - Gastos MENSUALES por unidad: Local Principal, Mercado y Grupo 2 (Terminal + Mecato comparten). Base: Arriendo, Servicios públicos, Empleados; se pueden agregar más (`config.unidadesGasto`, `config.conceptosGasto`, tabla `gastos`).
 - Un mes sin gastos guardados usa los del último mes registrado (marcado "mes anterior").

@@ -47,7 +47,9 @@ export async function mostrar(v, app) {
     a.dias === 0 ? el('div.vacio', icono('grafica'), el('p', 'No hay cuentas guardadas en este período.'), el('p.ayuda', 'Guarda las cuentas diarias y aquí verás el análisis.')) : [
       el('div.kpis',
         kpi('Ventas', pesos(a.venta), cambio(a.venta, ant.venta)),
-        kpi('Ganancia estimada', pesos(a.ganancia), a.gastosFaltantes ? 'Faltan gastos del mes por registrar' : !a.costoCubierto ? 'Parcial: faltan precios de compra' : 'Ventas − costos − gastos', a.gastosFaltantes || !a.costoCubierto),
+        kpi('Ganancia final total', pesos(a.ganancia), a.gastosFaltantes ? 'Faltan gastos del mes por registrar' : !a.costoCubierto ? 'Parcial: faltan precios de compra' : 'Ventas − costos − gastos', a.gastosFaltantes || !a.costoCubierto),
+        kpi('Ganancia del pescado', pesos(a.pescado ? a.pescado.ganancia : 0), a.pescado && a.pescado.venta ? `Venta de pescado ${pesos(a.pescado.venta)} − facturas ${pesos(a.pescado.facturas)}` : 'Sin movimiento de pescado', a.pescado && a.pescado.venta > 0 && !a.pescado.facturas),
+        kpi('Ahorro separado', pesos(a.ahorro ? a.ahorro.total : 0), a.ahorro && a.ahorro.dias.length ? `${a.ahorro.dias.length} cierre(s) · sigue siendo ganancia` : 'Sin cierres en el período'),
         kpi('Falta / sobra en caja', pesosSigno(a.faltaSobra), a.faltaSobra < 0 ? 'Faltante acumulado' : 'Sobrante acumulado', a.faltaSobra < 0),
         kpi('Pollos entregados', numero(a.pollosEntregados), `${numero(a.pollosPartidos)} partidos`),
         kpi('Fiados', pesos(a.fiados), `Nequi: ${pesos(a.nequi)}`),
@@ -60,6 +62,8 @@ export async function mostrar(v, app) {
         el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Por local')), tablaLocales(a)),
         el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Por grupo')), tablaGrupos(a))),
       el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Productos'), el('span.ayuda', 'Adicionales que llegaron y lo que sobró partido')), tablaProductos(a)),
+      a.pescado && a.pescado.tipos.length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Pescado'), el('span.ayuda', 'Parte del Local Principal, con su ganancia aparte')), tablaPescado(a.pescado)) : null,
+      a.ahorro && a.ahorro.dias.length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Ahorro'), el('span.ayuda', 'Se separa del cierre definitivo de cada día; no se resta de la ganancia')), tablaAhorro(a.ahorro)) : null,
       (a.productosTienda || []).length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Productos vendidos en la tienda'), el('span.ayuda', 'Mecato · según las líneas de la hoja')), tablaTienda(a)) : null,
       el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Detalle por día')), tablaDias(a, app)),
     ]));
@@ -204,6 +208,15 @@ function tablaProductos(a) {
   if (!a.productos.length) return el('p.ayuda', 'No se registraron adicionales ni sobra partido en este período.');
   return tabla(['Producto', 'Llegó (cant.)', 'Valor llegó', 'Sobró (cant.)', 'Valor sobra'],
     a.productos.map((p) => [el('span', p.especial ? el('span.insignia', icono('estrella')) : null, p.nombre), numero(p.traido), pesos(p.valorTraido), numero(p.sobra), pesos(p.valorSobra)]));
+}
+function tablaPescado(p) {
+  return tabla(['Pescado', 'Llegó', 'Valor llegó', 'Valor sobra', 'Facturas', 'Kilos facturados'],
+    p.tipos.map((t) => [t.nombre, numero(t.cantidadTraida), pesos(t.traido), pesos(t.sobra), pesos(t.facturas), t.kilos ? numero(Math.round(t.kilos * 10) / 10) + ' kg' : '—']),
+    ['Total', '', pesos(p.traido), pesos(p.sobra), pesos(p.facturas), p.kilos ? numero(Math.round(p.kilos * 10) / 10) + ' kg' : '']);
+}
+function tablaAhorro(ah) {
+  return tabla(['Día', 'Ahorro', 'Acumulado'], (() => { let acc = 0; return ah.dias.map((d) => { acc += d.valor; return [fechaLarga(d.fecha), pesos(d.valor), pesos(acc)]; }); })(),
+    ['Total', pesos(ah.total), '']);
 }
 function tablaTienda(a) {
   const total = a.productosTienda.reduce((s, p) => s + p.valor, 0);

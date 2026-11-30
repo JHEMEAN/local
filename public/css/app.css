@@ -157,6 +157,24 @@ hr { border: 0; border-top: 1px dashed var(--borde-2); margin: 8px 0; }
 .t-simple .fila { grid-template-columns: 200px; }
 .t-venta .fila { grid-template-columns: minmax(160px, 1fr) 80px 130px 32px; }
 .rev-fotos { display: grid; gap: 8px; }
+.t-factura .fila { grid-template-columns: 180px 170px 1fr 32px; }
+.mini-total.destacado { background: var(--amarillo-suave); }
+.tab-cierre { color: var(--rojo); }
+.tab-cierre.activa { background: var(--amarillo); color: #3a2a00; }
+.cierre { display: grid; gap: 14px; }
+.cierre-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; }
+.cierre-billetes { display: grid; gap: 4px; }
+.cierre-billetes h2 { margin-bottom: 6px; }
+.cierre-fila { display: grid; grid-template-columns: 1fr auto 140px; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--borde); }
+.cierre-fila .etq { margin: 0; font-size: 13px; color: var(--texto); }
+.cierre-fila strong, .cierre-fila > span:last-child { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--num); }
+.cierre-fila.suma { background: var(--amarillo-suave); border-radius: var(--radio-2); padding: 10px; border: 0; }
+.cierre-conteo { display: flex; gap: 14px; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.cierre-total { display: grid; gap: 6px; align-content: start; border-top: 3px solid var(--rojo); }
+.cierre-total .cifra { font-size: 32px; }
+.cierre-ahorro { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; padding-top: 12px; border-top: 1px dashed var(--borde-2); }
+.cierre-ahorro strong { font-variant-numeric: tabular-nums; font-size: 17px; }
+@media (max-width: 1080px) { .cierre-grid { grid-template-columns: 1fr; } }
 .envio-cab { display: flex; justify-content: space-between; align-items: baseline; }
 .ventas-anotadas { margin: 0; padding-left: 18px; color: var(--texto-2); }
 .comparacion .linea.ok .ico { color: #2a9d55; }

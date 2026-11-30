@@ -20,6 +20,7 @@ export function crearEditor(o) {
   const marcas = (o.revision && o.revision.marcas) || {};
   const autoSobro = datos.sobroAyer && !datos.sobroAyer.manual ? datos.sobroAyer.valor : null;
   const autoRecibido = datos.recibido && !datos.recibido.manual ? datos.recibido.valor : null;
+  const autoPescado = datos.pescadoAyer && !datos.pescadoAyer.manual ? datos.pescadoAyer.valor : null;
   let ultimo = null;
 
   // ---------- casillas ----------
@@ -115,6 +116,33 @@ export function crearEditor(o) {
       el('button.btn.btn-texto', { type: 'button', onclick: () => { filas.push({ concepto: '', valor: null }); redibujar(`${base}.${filas.length - 1}.concepto`); } }, icono('mas'), textoAgregar));
   }
 
+  // ---------- Sector pescado: cuenta aparte dentro del local ----------
+  function seccionPescado(num) {
+    const facturas = datos.facturasPescado || (datos.facturasPescado = []);
+    const nombres = [...new Set((datos.adicionales || []).filter((x) => window.Calculos.esPescado(x)).map((x) => x.nombre))];
+    return seccion(num, 'Pescado', 'Trucha, bagre, cabezas, tilapia y cachama. Sigue siendo parte de la venta del local; aquí se saca su ganancia aparte.', 'pescado.ganancia',
+      el('div.par',
+        valorAuto('pescadoAyer.valor', 'Pescado que sobró ayer', 'Automático · sobra de pescado de la cuenta anterior', autoPescado),
+        el('div.mini-total', el('span.etq', 'Pescado traído hoy'), total('pescado.traido')),
+        el('div.mini-total', el('span.etq', 'Pescado que sobró hoy'), total('pescado.sobra')),
+        el('div.mini-total', el('span.etq', 'Venta de pescado'), total('pescado.venta'))),
+      el('div.sub-bloque',
+        el('h4', 'Facturas de pescado'),
+        el('p.ayuda', 'Lo que costó cada tanda. Los kilos se calculan con el precio por kilo de Configuración (precio de compra; si no hay, el de venta).'),
+        el('div.tabla.t-factura',
+          facturas.length ? el('div.fila.cab', el('span', 'Pescado'), el('span', 'Valor de la factura'), el('span.der', 'Kilos'), el('span')) : null,
+          facturas.map((f, i) => el('div.fila',
+            el('select', { 'aria-label': 'Pescado de la factura', onchange: (e) => { f.pescado = e.target.value; cambio(); } },
+              nombres.map((nb) => el('option', { value: nb, selected: f.pescado === nb }, nb))),
+            casilla(`facturasPescado.${i}.valor`, 'pesos', { etiqueta: `Valor de la factura de ${f.pescado}` }),
+            el('span.total-fila', { dataset: { kilos: String(i) } }, ''),
+            el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar factura', onclick: () => { facturas.splice(i, 1); redibujar(); cambio(); } }, icono('basura'))))),
+        el('button.btn.btn-texto', { type: 'button', onclick: () => { facturas.push({ pescado: nombres[0] || 'Trucha', valor: null }); redibujar(`facturasPescado.${facturas.length - 1}.valor`); } }, icono('mas'), 'Agregar factura')),
+      el('div.par',
+        el('div.mini-total', el('span.etq', 'Total facturas'), total('pescado.totalFacturas')),
+        el('div.mini-total.destacado', el('span.etq', 'Ganancia del pescado'), total('pescado.ganancia'))));
+  }
+
   function nombreLocal(id) { return ((o.config.locales || []).find((l) => l.id === id) || {}).nombre || id || 'Otro local'; }
 
   function bloqueEnvio(e, i) {
@@ -157,7 +185,7 @@ export function crearEditor(o) {
         manual ? el('span', icono('lapiz'), 'Escrito a mano') : el('span', icono('recargar'), autoInfo),
         el('button.btn.btn-texto', { type: 'button', onclick: () => {
           obj.manual = !manual;
-          if (!obj.manual) obj.valor = ruta.startsWith('sobro') ? autoSobro : autoRecibido;
+          if (!obj.manual) obj.valor = ruta.startsWith('sobro') ? autoSobro : ruta.startsWith('pescado') ? autoPescado : autoRecibido;
           redibujar(obj.manual ? ruta : null); cambio();
         } }, manual ? 'Volver a automático' : 'Corregir')));
     return caja;
@@ -229,6 +257,8 @@ export function crearEditor(o) {
       partes.push(seccion(k++, 'Partidos', 'Los partidos a lo largo cuentan 0,5 (ej. 3,5).', 'cobroPartidos',
         el('div.par', movs),
         el('div.par', el('label.ancho', el('span.etq', 'Efectivo de pollos y otros llevados a otros locales sin vender'), casilla('llevadoOtros', 'pesos', { etiqueta: 'Llevado a otros locales' })))));
+
+      if (tipo === 'principal' || (datos.facturasPescado || []).length) partes.push(seccionPescado(k++));
 
       if ((datos.envios || []).length) {
         partes.push(seccion(k++, 'Envíos a otros locales', 'Lo que sale de la sobra hacia otros locales. Al Principal se le lleva por defecto todo lo partido.', 'llevaTotal',
@@ -313,6 +343,10 @@ export function crearEditor(o) {
       const ph = o.form.querySelector(`input.c[data-ruta="envios.${i}.partido"]`);
       if (ph && e.todoPartido) ph.placeholder = `Todo lo partido: ${pesos(r.sobraPartido)}`;
     });
+    for (const k of $$('[data-kilos]', o.form)) {
+      const f = r.pescado && r.pescado.facturas[Number(k.dataset.kilos)];
+      k.textContent = f && f.kilos ? `${numero(Math.round(f.kilos * 10) / 10)} kg a ${pesos(f.precioKilo)}/kg` : '';
+    }
     const comp = o.form.querySelector('[data-comparacion]');
     if (comp) {
       const anotados = (datos.ventasAnotadas || []).filter((v) => /pollo/i.test(v.producto) && !/pechug|ala|pierna|pernil/i.test(v.producto)).reduce((s2, v) => s2 + (Number(v.cantidad) || 0), 0);
@@ -352,6 +386,8 @@ export function crearEditor(o) {
           linea('+ Cobro de partidos', pesos(r.cobroPartidos)),
           r.llevadoOtros ? linea('− Llevado a otros locales', pesos(r.llevadoOtros)) : null,
           linea('= Venta del día', pesos(r.venta), 'fuerte'),
+          r.pescado && r.pescado.hay ? linea('   de la cual pescado', pesos(r.pescado.venta)) : null,
+          r.pescado && r.pescado.hay ? linea('Ganancia del pescado', pesos(r.pescado.ganancia)) : null,
           el('hr'),
           linea('− Ventas fuera de caja', pesos(r.fueraCaja)),
           linea('+ Dinero adicional', pesos(r.adicionalCaja)),

@@ -7,6 +7,7 @@ import * as vistaNotas from './notas.js';
 import * as vistaConfig from './config.js';
 import { abrirConexion, refrescarConexion } from './conexion.js';
 
+const CIERRE = '__cierre';
 const app = {
   vista: 'cuentas',
   config: null,
@@ -48,7 +49,7 @@ app.cargarDia = async function cargarDia(fecha = app.fecha) {
   }
   app.dia = nuevo;
   app.fecha = fecha;
-  if (!app.local || !nuevo.cuentas[app.local]) app.local = Object.keys(nuevo.cuentas)[0];
+  if (!app.local || (app.local !== CIERRE && !nuevo.cuentas[app.local])) app.local = Object.keys(nuevo.cuentas)[0];
   return nuevo;
 };
 
@@ -94,11 +95,16 @@ function mostrarCuentas() {
         el('button.btn', { type: 'button', onclick: () => vistaNotas.notaRapida(app, app.fecha, app.local) }, icono('nota'), 'Nota del día', notasDelDia().length ? el('span.contador', String(notasDelDia().length)) : null),
         el('button.btn', { type: 'button', onclick: subirFoto }, icono('subir'), 'Subir foto'),
         el('button.btn.btn-amarillo', { type: 'button', onclick: abrirConexion }, icono('camara'), 'Escanear con el celular'))),
-    el('div.tabs-locales', grupos),
+    el('div.tabs-locales', grupos,
+      el('div.grupo-locales', el('button.local-tab.tab-cierre' + (app.local === CIERRE ? '.activa' : ''), { type: 'button', onclick: () => { app.local = CIERRE; mostrarCuentas(); } }, icono('check'), 'Cierre definitivo'))),
     notasDelDia().length ? el('div.notas-dia', notasDelDia().map((n) => el('div.nota-linea' + (n.hecho ? '.hecha' : ''), icono('nota'), el('span', n.local ? `${app.nombreLocal(n.local)}: ` : '', n.texto)))) : null,
     el('div.cuerpo-cuenta', form, panel),
     el('div.grupos-totales', { id: 'grupos-totales' })));
 
+  if (app.local === CIERRE) {
+    form.parentNode.replaceWith(vistaCierre());
+    return;
+  }
   const local = app.config.locales.find((l) => l.id === app.local);
   const cuenta = app.dia.cuentas[app.local];
   const rev = app.revision[app.local];
@@ -119,6 +125,48 @@ function mostrarCuentas() {
     },
   });
   dibujarGrupos();
+}
+
+// ---------- Cierre definitivo: los 3 grupos juntos ----------
+function vistaCierre() {
+  const datos = Object.fromEntries(Object.entries(app.dia.cuentas).map(([k, v]) => [k, v.datos]));
+  const k = window.Calculos.cierreDefinitivo(datos, app.config, app.fecha);
+  const sinGuardar = app.sucio.size ? el('p.alerta-caja', icono('alerta'), 'Hay cuentas con cambios sin guardar: el cierre las incluye tal como están en pantalla.') : null;
+  const faltan = app.localesActivos().filter((l) => !app.dia.cuentas[l.id] || !app.dia.cuentas[l.id].guardada);
+  const filaB = (titulo, d1, d2) => {
+    const v = k.conteo[d1] * d1 + k.conteo[d2] * d2;
+    return el('div.cierre-fila',
+      el('span.etq', titulo),
+      el('div.cierre-conteo', el('span', `${k.conteo[d1]} de ${pesos(d1)}`), el('span', `${k.conteo[d2]} de ${pesos(d2)}`)),
+      el('strong', pesos(v)));
+  };
+  return el('div.cierre',
+    sinGuardar,
+    faltan.length ? el('p.ayuda', 'Sin registrar todavía: ', faltan.map((l) => l.nombre).join(', '), '.') : null,
+    el('div.cierre-grid',
+      el('div.tarjeta.cierre-billetes',
+        el('h2', 'Billetes de los 3 grupos'),
+        filaB('Billetes de 100 mil y 50 mil', 100000, 50000),
+        filaB('Billetes de 20 mil y 10 mil', 20000, 10000),
+        el('div.cierre-fila.suma', el('span.etq', 'Suma de los dos totales'), el('span'), el('strong', pesos(k.sumaAltosBajos))),
+        el('div.cierre-fila', el('span.etq', 'Otros billetes y monedas'), el('span'), el('span', pesos(k.otros)))),
+      el('div.tarjeta.cierre-total',
+        el('span.etq', 'Total de efectivo entregado'),
+        el('strong.cifra', pesos(k.efectivo)),
+        el('div.cierre-ahorro',
+          el('div', el('span.etq', `Ahorro de hoy (${/sábado|domingo/i.test(fechaLarga(app.fecha)) ? 'fin de semana' : 'lunes a viernes'})`), el('strong', pesos(k.ahorro))),
+          el('div', el('span.etq', 'Efectivo después de separar el ahorro'), el('strong', pesos(k.despuesDeAhorro)))),
+        el('p.ayuda', 'El ahorro se separa del efectivo, pero sigue contando como ganancia.'))),
+    el('div.tarjeta',
+      el('h2', 'Por grupo'),
+      el('div.tabla-scroll', el('table.datos',
+        el('thead', el('tr', ['Grupo', 'Billetes 100k + 50k', 'Billetes 20k + 10k', 'Efectivo', 'Ventas', 'Falta / sobra'].map((h, i) => el('th' + (i ? '.num' : ''), h)))),
+        el('tbody', k.grupos.map((g) => el('tr',
+          el('td', el('strong', g.nombre), el('span.ayuda', ' · ', g.locales.join(' + '))),
+          el('td.num', `${(g.billetes[100000] || 0)} + ${(g.billetes[50000] || 0)} · ${pesos(g.b100y50)}`),
+          el('td.num', `${(g.billetes[20000] || 0)} + ${(g.billetes[10000] || 0)} · ${pesos(g.b20y10)}`),
+          el('td.num', pesos(g.efectivo)), el('td.num', pesos(g.venta)), el('td.num', el('span.' + (g.faltaSobra < 0 ? 'neg' : 'pos'), pesosSigno(g.faltaSobra)))))),
+        el('tfoot', el('tr', el('td', 'Total'), el('td.num', pesos(k.altos)), el('td.num', pesos(k.bajos)), el('td.num', pesos(k.efectivo)), el('td.num', pesos(k.venta)), el('td.num', pesosSigno(k.faltaSobra))))))));
 }
 
 function notasDelDia() { return (app.dia && app.dia.notas) || []; }

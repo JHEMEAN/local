@@ -43,8 +43,27 @@ function leerConfig() {
     guardarConfig(c);
   }
   if ((c.version || 1) < 4) migrarConfigV4(c);
+  if ((c.version || 1) < 5) migrarConfigV5(c);
   for (const l of c.locales) if (!Array.isArray(l.enviaA)) l.enviaA = l.enviaA ? [l.enviaA] : [];
   return c;
+}
+
+// v5: precios pedidos (pechugas 12.000, pechugas con alas 15.000, bagre 14.000), sector pescado y ahorro diario.
+function migrarConfigV5(c) {
+  for (const pr of Object.values(c.precios || {})) {
+    for (const lista of [pr.adicionales || [], pr.partido || []]) {
+      for (const x of lista) {
+        const k = String(x.nombre || '').toLowerCase().trim();
+        if (/^pechugas? con alas?$/.test(k)) x.precio = 15000;
+        else if (/^pechugas?( de \d+)?$/.test(k)) x.precio = 12000;
+        else if (/^bagre/.test(k)) x.precio = 14000;
+        if (x.pescado === undefined) x.pescado = Plantillas.esPescado(x);
+      }
+    }
+  }
+  if (!c.ahorro) c.ahorro = { semana: 230000, finDeSemana: 280000 };
+  c.version = 5;
+  guardarConfig(c);
 }
 
 // v4: tres grupos (Mercado, Terminal, Principal) en ese orden; Mercado envía al Principal y al Terminal,
@@ -126,6 +145,11 @@ function aplicarAutos(datos, local, fecha, config) {
     const valor = prev ? Calculos.sobraParaManana(json(prev.datos)) : null;
     datos.sobroAyer = { valor, manual: false };
     autos.sobroAyer = prev ? { desde: prev.fecha } : { desde: null };
+  }
+  if (!datos.pescadoAyer || !datos.pescadoAyer.manual) {
+    const prev = db.uno('SELECT fecha, datos FROM cuentas WHERE local = ? AND fecha < ? ORDER BY fecha DESC LIMIT 1', [local.id, fecha]);
+    const pz = prev ? Calculos.calcularPescado(json(prev.datos)) : null;
+    datos.pescadoAyer = { valor: pz && pz.sobra ? pz.sobra : null, manual: false };
   }
   // Lo que llegó de otros locales: la suma de lo que cada uno le envió a este local ese día.
   const emisores = config.locales.filter((l) => (l.enviaA || []).includes(local.id) && l.activo !== false);
@@ -437,7 +461,7 @@ async function iniciar(opciones = {}) {
     for (const l of config.locales.filter((x) => x.activo !== false)) cuentas[l.id] = cargarCuenta(l, fecha, config);
     const datosDia = Object.fromEntries(Object.entries(cuentas).map(([k, v]) => [k, v.datos]));
     const notas = db.todos('SELECT * FROM notas WHERE fecha = ? ORDER BY id', [fecha]);
-    res.json({ fecha, cuentas, grupos: Calculos.totalesGrupo(datosDia, config), notas });
+    res.json({ fecha, cuentas, grupos: Calculos.totalesGrupo(datosDia, config), cierre: Calculos.cierreDefinitivo(datosDia, config, fecha), notas });
   });
   api.get('/cuenta/:local/:fecha', (req, res) => {
     const config = leerConfig();

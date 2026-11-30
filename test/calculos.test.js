@@ -52,6 +52,7 @@ test('Local Principal: venta 2.357.000 y sobran 66.000', () => {
   c.entregados.promedio = { precio: 22000, cantidad: 69 };
   prod(c.adicionales, 'Para partir').cantidad = 11;
   prod(c.adicionales, 'Menudencias').cantidad = 14;
+  prod(c.adicionales, 'Pechugas').precio = 11000; // precio del Excel de ejemplo
   prod(c.adicionales, 'Pechugas').cantidad = 4;
   prod(c.adicionales, 'Trucha').cantidad = 10;
   c.adicionales.push({ nombre: 'Otros', precio: 149000, cantidad: 1, compra: null, especial: false });
@@ -60,6 +61,7 @@ test('Local Principal: venta 2.357.000 y sobran 66.000', () => {
   c.sobraEnteros.promedioCantidad = 6;
   const sp = { 'Medios pernil de 10': 1, Cuartos: 1, Alas: 1, Menudencias: 3, Bandejas: 4, Trucha: 9, Bagre: 4, 'Cabezas de pescado': 2 };
   for (const [k, v] of Object.entries(sp)) prod(c.sobraPartido, k).cantidad = v;
+  prod(c.sobraPartido, 'Bagre').precio = 15000; // precio del Excel de ejemplo (hoy la configuración lo tiene en 14.000)
   c.fueraCaja[0].valor = 22000; c.fueraCaja[2].valor = 60000; c.fueraCaja[3].valor = 40000; c.fueraCaja[4].valor = 200000;
   contar(c.arqueo, { 100000: 2, 50000: 32, 20000: 6, 10000: 6, 5000: 15, 2000: 23 });
   const r = C.calcular(c);
@@ -241,4 +243,42 @@ test('Envíos anotados en la hoja se asignan al destino correcto', () => {
   assert.strictEqual(C.enviadoA(cuenta, 'terminal'), 3 * 23000 + 4 * 3000);
   assert.strictEqual(C.enviadoA(cuenta, 'principal'), 50000); // sin sobra partido: solo el valor anotado
   assert.ok(avisos.some((a) => a.includes('Bodega')));
+});
+
+test('Pescado: venta = ayer + traído − sobra; kilos de la factura con el precio por kilo', () => {
+  const c = P.cuentaVacia(config, local('principal'));
+  const trucha = prod(c.adicionales, 'Trucha');
+  trucha.cantidad = 10; trucha.compra = 20000; // 22.000 venta, 20.000 compra por kilo
+  prod(c.sobraPartido, 'Trucha').cantidad = 2;
+  c.pescadoAyer.valor = 44000;
+  c.facturasPescado = [{ pescado: 'Trucha', valor: 200000 }];
+  const r = C.calcular(c);
+  assert.strictEqual(r.pescado.venta, 44000 + 220000 - 44000);
+  assert.strictEqual(r.pescado.ganancia, 220000 - 200000);
+  assert.strictEqual(r.pescado.facturas[0].kilos, 10); // 200.000 / 20.000
+  assert.strictEqual(C.costoEstimado(c, null).total, 200000); // el pescado se costea solo con la factura
+});
+
+test('Ahorro: 230.000 de lunes a viernes y 280.000 sábados y domingos', () => {
+  assert.strictEqual(C.ahorroDelDia('2026-11-23', config.ahorro), 230000); // lunes
+  assert.strictEqual(C.ahorroDelDia('2026-11-27', config.ahorro), 230000); // viernes
+  assert.strictEqual(C.ahorroDelDia('2026-11-28', config.ahorro), 280000); // sábado
+  assert.strictEqual(C.ahorroDelDia('2026-11-29', config.ahorro), 280000); // domingo
+});
+
+test('Cierre definitivo: billetes de 100k+50k y 20k+10k de los 3 grupos (arqueos del Excel)', () => {
+  const dia = {};
+  const arq = (id, b) => { const c = P.cuentaVacia(config, local(id)); contar(c.arqueo, b); dia[id] = c; };
+  arq('principal', { 100000: 2, 50000: 32, 20000: 6, 10000: 6, 5000: 15, 2000: 23 });
+  arq('mercado', { 100000: 1, 50000: 16, 20000: 6, 5000: 4 });
+  arq('terminal', { 50000: 1, 10000: 1, 2000: 7 });
+  arq('mecato', { 10000: 3, 5000: 8, 2000: 17 });
+  const k = C.cierreDefinitivo(dia, config, '2026-11-28');
+  assert.deepStrictEqual(k.conteo, { 100000: 3, 50000: 49, 20000: 12, 10000: 10 });
+  assert.strictEqual(k.altos, 3 * 100000 + 49 * 50000);
+  assert.strictEqual(k.bajos, 12 * 20000 + 10 * 10000);
+  assert.strictEqual(k.sumaAltosBajos, k.altos + k.bajos);
+  assert.strictEqual(k.efectivo, 2101000 + 1040000 + 74000 + 104000);
+  assert.strictEqual(k.ahorro, 280000);
+  assert.deepStrictEqual(k.grupos.map((g) => g.nombre), ['Mercado', 'Terminal', 'Principal']);
 });

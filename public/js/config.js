@@ -106,6 +106,13 @@ export async function mostrar(v, app) {
         ]),
 
       el('section.tarjeta',
+        el('div.tarjeta-cab', el('h2', 'Ahorro diario')),
+        el('p.ayuda', 'Se separa del cierre definitivo de cada día con cuentas. No se resta de la ganancia.'),
+        el('div.par',
+          el('label', el('span.etq', 'Lunes a viernes'), num(cfg.ahorro || (cfg.ahorro = { semana: 230000, finDeSemana: 280000 }), 'semana', { etiqueta: 'Ahorro de lunes a viernes' })),
+          el('label', el('span.etq', 'Sábados y domingos'), num(cfg.ahorro, 'finDeSemana', { etiqueta: 'Ahorro de fin de semana' })))),
+
+      el('section.tarjeta',
         el('div.tarjeta-cab', el('h2', 'Caja')),
         el('label.campo', el('span.etq', 'Casillas de "ventas que no están en caja" (separadas por coma)'),
           el('input.c.texto', { type: 'text', value: cfg.conceptosFueraCaja.join(', '), oninput: (e) => { cfg.conceptosFueraCaja = e.target.value.split(',').map((s) => s.trim()).filter(Boolean); marcar(); } }))),
@@ -159,15 +166,16 @@ export async function mostrar(v, app) {
 
   function tablaProductos(lista, conCompra) {
     return el('div.tabla-scroll', el('table.datos.editable',
-      el('thead', el('tr', el('th', 'Producto'), el('th', 'Precio venta'), conCompra ? el('th', 'Precio compra') : null, el('th', { title: 'Otras formas en que lo escriben en las hojas, separadas por coma. Ayuda a la IA.' }, 'También lo escriben'), el('th', 'Especial'), el('th', ''))),
+      el('thead', el('tr', el('th', 'Producto'), el('th', 'Precio venta'), conCompra ? el('th', { title: 'Para el pescado es el precio de compra por kilo (sirve para calcular los kilos de cada factura)' }, 'Precio compra') : null, el('th', { title: 'Otras formas en que lo escriben en las hojas, separadas por coma. Ayuda a la IA.' }, 'También lo escriben'), el('th', { title: 'Cuenta en el sector pescado (ganancia aparte y facturas)' }, 'Pescado'), el('th', 'Especial'), el('th', ''))),
       el('tbody', lista.map((p, i) => el('tr' + (p.especial ? '.especial' : ''),
         el('td', txt(p, 'nombre', 'Nombre')),
         el('td', num(p, 'precio', { etiqueta: 'Precio de venta' })),
         conCompra ? el('td', num(p, 'compra', { etiqueta: 'Precio de compra', placeholder: 'Opcional' })) : null,
         el('td', el('input.c.texto', { type: 'text', value: (p.alias || []).join(', '), placeholder: 'Ej: piernas', 'aria-label': 'Otras formas de escribirlo', oninput: (e) => { p.alias = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); marcar(); } })),
+        el('td', el('input', { type: 'checkbox', checked: !!p.pescado, 'aria-label': 'Es pescado', onchange: (e) => { p.pescado = e.target.checked; marcar(); } })),
         el('td', el('label.check-chico', el('input', { type: 'checkbox', checked: !!p.especial, onchange: (e) => { p.especial = e.target.checked; marcar(); redibujar(); } }), icono('estrella'))),
         el('td', el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', onclick: () => { lista.splice(i, 1); marcar(); redibujar(); } }, icono('basura')))))),
-      el('tfoot', el('tr', el('td', { colspan: conCompra ? 6 : 5 }, el('button.btn.btn-texto', { type: 'button', onclick: () => { lista.push({ nombre: 'Nuevo producto', precio: 0, compra: null, especial: false, alias: [] }); marcar(); redibujar(); } }, icono('mas'), 'Agregar producto'))))));
+      el('tfoot', el('tr', el('td', { colspan: conCompra ? 7 : 6 }, el('button.btn.btn-texto', { type: 'button', onclick: () => { lista.push({ nombre: 'Nuevo producto', precio: 0, compra: null, especial: false, alias: [] }); marcar(); redibujar(); } }, icono('mas'), 'Agregar producto'))))));
   }
 
   dibujar();
