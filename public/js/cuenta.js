@@ -274,7 +274,10 @@ export function crearEditor(o) {
       if ((datos.envios || []).length) {
         partes.push(seccion(k++, 'Envíos a otros locales', 'Lo que sale de la sobra hacia otros locales. Al Principal se le lleva por defecto todo lo partido.', 'llevaTotal',
           datos.envios.map((e, i) => bloqueEnvio(e, i)),
-          el('div.par', el('div.mini-total', el('span.etq', 'Sobra para mañana (sobra − envíos)'), total('sobraManana')))));
+          el('div.par',
+            el('div.mini-total', el('span.etq', 'Sobra contada hoy'), total('sobraTotal')),
+            el('div.mini-total', el('span.etq', '− Enviado a otros locales'), total('llevaTotal')),
+            el('div.mini-total.destacado', el('span.etq', 'Total sobra en local'), total('sobraManana')))));
       }
 
       partes.push(seccion(k++, 'Ventas que no están en caja', 'Dinero sacado de caja: Nequi, fiados y otros.', 'fueraCaja',
@@ -406,7 +409,7 @@ export function crearEditor(o) {
           linea('+ Dinero adicional', pesos(r.adicionalCaja)),
           linea('Debe haber en efectivo', pesos(r.debeHaber), 'fuerte'),
           linea('Hay en efectivo', pesos(r.hayEfectivo), 'fuerte'),
-          (r.envios || []).length ? [el('hr'), r.envios.map((e) => linea(`Envía a ${nombreLocal(e.destino)}`, pesos(e.valor))), linea('Sobra para mañana', pesos(r.sobraManana))] : null,
+          (r.envios || []).length ? [el('hr'), r.envios.map((e) => linea(`Envía a ${nombreLocal(e.destino)}`, pesos(e.valor))), linea('Total sobra en local', pesos(r.sobraManana), 'fuerte')] : null,
         ],
         pend.length ? el('div.pendientes', el('span.etq', 'Faltan datos'), el('div.chips', pend.map((p) => el('span.chip', p)))) : el('div.pendientes.ok', icono('check'), 'Todos los datos principales están llenos'),
         el('button.btn.btn-rojo.btn-bloque', { type: 'button', onclick: () => o.alGuardar() }, icono('guardar'), revision ? 'Confirmar y guardar' : 'Guardar cuenta'),
