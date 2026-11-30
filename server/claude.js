@@ -188,8 +188,9 @@ const NITIDEZ_MINIMA = Number(process.env.PF_NITIDEZ_MINIMA || 60);
 // Si más de este porcentaje de los datos leídos queda con confianza "baja", se relee en calidad completa.
 const MAX_DUDOSOS = 0.12;
 
-async function llamar(client, buffer, contexto, esfuerzo) {
-  const params = {
+/** Parámetros exactos de la petición a la API (se verifican contra los tipos del SDK en las pruebas). */
+function construirParams(buffer, contexto, esfuerzo) {
+  return {
     model: MODELO,
     max_tokens: 16000,
     system: [{ type: 'text', text: SISTEMA_COMPLETO, cache_control: { type: 'ephemeral' } }],
@@ -204,6 +205,10 @@ async function llamar(client, buffer, contexto, esfuerzo) {
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
   };
+}
+
+async function llamar(client, buffer, contexto, esfuerzo) {
+  const params = construirParams(buffer, contexto, esfuerzo);
   let uso = null;
   // Si la respuesta no trae un JSON válido, se pide una vez más.
   for (let intento = 1; intento <= 2; intento++) {
@@ -279,4 +284,4 @@ function mensajeError(e) {
 
 const esErrorDeConexion = (e) => e instanceof Anthropic.APIConnectionError || e instanceof Anthropic.APIConnectionTimeoutError || e instanceof Anthropic.InternalServerError || e instanceof Anthropic.RateLimitError || (e && e.status === 529);
 
-module.exports = { extraerJSON, SISTEMA_COMPLETO, evaluarLectura, sumarUso, leerHoja, contarTokens, probarClave, esErrorDeConexion, mensajeError, hayClave: () => !!process.env.ANTHROPIC_API_KEY || !!process.env.PF_SIMULAR_IA, MODELO, ESQUEMA };
+module.exports = { construirParams, contextoLocal, extraerJSON, SISTEMA_COMPLETO, evaluarLectura, sumarUso, leerHoja, contarTokens, probarClave, esErrorDeConexion, mensajeError, hayClave: () => !!process.env.ANTHROPIC_API_KEY || !!process.env.PF_SIMULAR_IA, MODELO, ESQUEMA };

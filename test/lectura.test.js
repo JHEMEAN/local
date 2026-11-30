@@ -122,3 +122,13 @@ test('Si la IA copia la plantilla con ceros, esas filas se descartan', () => {
   assert.strictEqual(C.calcular(cuenta).venta, 0);
   assert.ok(cuenta.entregados.filas.every((f) => f.precio > 0));
 });
+
+test('Petición a la API: parámetros esperados y sin salida estructurada', () => {
+  const p = claude.construirParams(Buffer.from('x'), 'contexto', 'low');
+  assert.strictEqual(p.model, 'claude-sonnet-5-5');
+  assert.deepStrictEqual(p.output_config, { effort: 'low' });
+  assert.strictEqual(p.fallbacks, 'default');
+  assert.deepStrictEqual(p.betas, ['server-side-fallback-2026-07-01']);
+  assert.ok(!('temperature' in p) && !('thinking' in p) && !('tools' in p));
+  assert.strictEqual(p.messages[0].content[0].source.media_type, 'image/jpeg');
+});
