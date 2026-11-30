@@ -106,6 +106,7 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Electron no se probó en el entorno de desarrollo (sin binario); el servidor + interfaz sí (Playwright).
 - Instalador Windows: electron-builder (NSIS) armado por GitHub Actions en cada push a main (Release v<version de package.json>). jscanify/OpenCV van copiados en `public/vendor` (no como dependencia: arrastraba canvas/jsdom).
 - `PF_SIMULAR_IA=archivo.json` simula la lectura sin llamar a la API.
+- OJO (bug corregido en v0.10.2): el filtro `soloPC` de la interfaz NO debe aplicarse a `/api/*`; el celular entra desde otra IP y usa `/api/movil` con token. Las pruebas desde localhost no lo detectan: `test/servidor.test.js` prueba desde la IP de red.
 
 ## Pendiente por configurar
 - [x] Fotos reales de las hojas (Mercado, Terminal, Mecato).

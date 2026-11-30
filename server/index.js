@@ -440,7 +440,10 @@ async function iniciar(opciones = {}) {
     res.sendFile(path.join(RAIZ, 'public', 'scan', 'index.html'));
   });
   app.use('/scan', express.static(path.join(RAIZ, 'public', 'scan')));
-  app.use('/', soloPC, express.static(path.join(RAIZ, 'public')));
+  // La interfaz del PC solo se sirve al propio PC. Ojo: este filtro NO debe aplicarse a /api
+  // (las rutas del celular, /api/movil, tienen su propio control por token).
+  const estaticoPC = express.static(path.join(RAIZ, 'public'));
+  app.use((req, res, next) => (req.path.startsWith('/api/') ? next() : soloPC(req, res, () => estaticoPC(req, res, next))));
 
   // --- API del celular ---
   app.get('/api/movil/info', soloCelular, (req, res) => {
