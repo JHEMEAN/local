@@ -1,6 +1,7 @@
 // Lectura de la foto con Claude (visión). Claude SOLO extrae datos crudos; los cálculos los hace el código.
 const fs = require('fs');
 const Anthropic = require('@anthropic-ai/sdk');
+const imagen = require('./imagen');
 
 const MODELO = process.env.PF_MODELO || 'claude-sonnet-5-5';
 
@@ -111,7 +112,7 @@ function contextoLocal(local, precios) {
  * Extrae los datos de una foto.
  * @returns {Promise<{datos: object, uso: object, modelo: string}>}
  */
-async function leerHoja(rutaImagen, local, precios) {
+async function leerHoja(rutaImagen, local, precios, opciones) {
   // Modo de prueba: devuelve una lectura fija sin llamar a la API (PF_SIMULAR_IA=ruta/a/lectura.json).
   // Si es una carpeta, se usan sus .json en orden, uno por foto.
   if (process.env.PF_SIMULAR_IA) {
@@ -124,9 +125,40 @@ async function leerHoja(rutaImagen, local, precios) {
     }
     return { datos: JSON.parse(fs.readFileSync(ruta, 'utf8')), uso: { simulado: true }, modelo: 'simulado' };
   }
-  const client = obtenerCliente();
+  const client = (opciones && opciones.cliente) || obtenerCliente(); // opciones.cliente: solo para pruebas
   if (!client) { const e = new Error('Falta la clave de la API de Claude (ANTHROPIC_API_KEY en el archivo .env).'); e.codigo = 'sin_clave'; throw e; }
-  const imagen = fs.readFileSync(rutaImagen).toString('base64');
+  const original = fs.readFileSync(rutaImagen);
+  const modo = (opciones && opciones.modo) || 'economico';
+  const contexto = contextoLocal(local, precios);
+
+  // Lectura en dos pasos para ahorrar tokens:
+  // 1) versión liviana (foto más pequeña y la IA "piensa" poco) si la foto se ve nítida;
+  // 2) si la lectura sale con dudas o los totales escritos no cuadran, se relee en calidad completa.
+  if (modo === 'economico') {
+    let nitida = true;
+    try { nitida = imagen.nitidez(original) >= NITIDEZ_MINIMA; } catch { nitida = true; }
+    if (nitida) {
+      const liviana = imagen.reducir(original, LADO_ECONOMICO);
+      const r1 = await llamar(client, liviana.buffer, contexto, 'low');
+      const calidad = evaluarLectura(r1.datos);
+      if (calidad.ok) return { ...r1, lectura: { pasos: ['economica'], motivo: null, lado: Math.max(liviana.ancho, liviana.alto) } };
+      const r2 = await llamar(client, original, contexto, 'high');
+      return { ...r2, uso: sumarUso(r1.uso, r2.uso), lectura: { pasos: ['economica', 'completa'], motivo: calidad.motivo } };
+    }
+    const r = await llamar(client, original, contexto, 'high');
+    return { ...r, lectura: { pasos: ['completa'], motivo: 'La foto no se ve muy nítida: se leyó directo en calidad completa.' } };
+  }
+  const r = await llamar(client, original, contexto, 'high');
+  return { ...r, lectura: { pasos: ['completa'], motivo: null } };
+}
+
+// Lado mayor de la versión liviana (aprox. 1.000 × 1.330 px ≈ 1.800 tokens de imagen, contra ~3.000 a 1.500 px).
+const LADO_ECONOMICO = Number(process.env.PF_LADO_ECONOMICO || 1000);
+const NITIDEZ_MINIMA = Number(process.env.PF_NITIDEZ_MINIMA || 60);
+// Si más de este porcentaje de los datos leídos queda con confianza "baja", se relee en calidad completa.
+const MAX_DUDOSOS = 0.12;
+
+async function llamar(client, buffer, contexto, esfuerzo) {
   const params = {
     model: MODELO,
     max_tokens: 16000,
@@ -134,15 +166,14 @@ async function leerHoja(rutaImagen, local, precios) {
     messages: [{
       role: 'user',
       content: [
-        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imagen } },
-        { type: 'text', text: contextoLocal(local, precios) },
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: buffer.toString('base64') } },
+        { type: 'text', text: contexto },
       ],
     }],
-    output_config: { format: { type: 'json_schema', schema: ESQUEMA } },
+    output_config: { effort: esfuerzo, format: { type: 'json_schema', schema: ESQUEMA } },
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
   };
-
   const resp = await client.beta.messages.create(params);
   if (resp.stop_reason === 'refusal') throw new Error('Claude no pudo procesar esta imagen.');
   if (resp.stop_reason === 'max_tokens') throw new Error('La respuesta quedó incompleta (límite de tokens).');
@@ -150,6 +181,26 @@ async function leerHoja(rutaImagen, local, precios) {
   let datos;
   try { datos = JSON.parse(texto); } catch { throw new Error('La respuesta de Claude no es un JSON válido.'); }
   return { datos, uso: resp.usage, modelo: resp.model };
+}
+
+/** ¿La lectura liviana es suficiente? Pocas casillas dudosas y los totales escritos cuadran. */
+function evaluarLectura(datos) {
+  const confianzas = [];
+  const recorrer = (x) => {
+    if (Array.isArray(x)) return x.forEach(recorrer);
+    if (x && typeof x === 'object') { if (typeof x.confianza === 'string') confianzas.push(x.confianza); Object.values(x).forEach(recorrer); }
+  };
+  recorrer(datos);
+  if (!confianzas.length) return { ok: false, motivo: 'La lectura liviana no encontró datos: se releyó en calidad completa.' };
+  const bajas = confianzas.filter((c) => c === 'baja').length;
+  if (bajas / confianzas.length > MAX_DUDOSOS) return { ok: false, motivo: `${bajas} de ${confianzas.length} datos quedaron dudosos en la lectura liviana: se releyó en calidad completa.` };
+  return { ok: true, motivo: null, bajas, total: confianzas.length };
+}
+
+function sumarUso(a = {}, b = {}) {
+  const r = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (typeof (a[k] ?? b[k]) === 'number') r[k] = (a[k] || 0) + (b[k] || 0);
+  return r;
 }
 
 /** Cuenta los tokens de una foto de prueba (para medir el costo real). */
@@ -190,4 +241,4 @@ function mensajeError(e) {
 
 const esErrorDeConexion = (e) => e instanceof Anthropic.APIConnectionError || e instanceof Anthropic.APIConnectionTimeoutError || e instanceof Anthropic.InternalServerError || e instanceof Anthropic.RateLimitError || (e && e.status === 529);
 
-module.exports = { leerHoja, contarTokens, probarClave, esErrorDeConexion, mensajeError, hayClave: () => !!process.env.ANTHROPIC_API_KEY || !!process.env.PF_SIMULAR_IA, MODELO, ESQUEMA };
+module.exports = { evaluarLectura, sumarUso, leerHoja, contarTokens, probarClave, esErrorDeConexion, mensajeError, hayClave: () => !!process.env.ANTHROPIC_API_KEY || !!process.env.PF_SIMULAR_IA, MODELO, ESQUEMA };

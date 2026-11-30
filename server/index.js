@@ -332,7 +332,8 @@ async function procesarCola() {
       const local = config.locales.find((l) => l.id === e.local) || null;
       try {
         const ctx = local && { ...local, destinos: (local.enviaA || []).map((id) => (config.locales.find((x) => x.id === id) || {}).nombre).filter(Boolean) };
-        const r = await claude.leerHoja(path.join(DIR_ESCANEOS, db.uno('SELECT archivo FROM escaneos WHERE id = ?', [e.id]).archivo), ctx, local ? Plantillas.preciosDe(config, local.id) : null);
+        const r = await claude.leerHoja(path.join(DIR_ESCANEOS, db.uno('SELECT archivo FROM escaneos WHERE id = ?', [e.id]).archivo), ctx, local ? Plantillas.preciosDe(config, local.id) : null, { modo: config.lecturaIA || 'economico' });
+        if (r.lectura) r.uso = { ...(r.uso || {}), lectura: r.lectura };
         let localId = e.local;
         if (!localId && r.datos.local_escrito) {
           const Esc = require('../shared/escaneo');

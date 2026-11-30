@@ -92,6 +92,8 @@
       // Gastos fijos mensuales (para la ganancia). Terminal y Mecato comparten los gastos del Grupo 2.
       unidadesGasto: unidadesGastoPorDefecto(),
       conceptosGasto: CONCEPTOS_GASTO.slice(),
+      // Lectura de fotos: "economico" = primero una versión liviana y solo si hay dudas se relee completa.
+      lecturaIA: 'economico',
       // Ahorro que se separa del cierre definitivo cada día (no se resta de la ganancia).
       ahorro: { semana: 230000, finDeSemana: 280000 },
       respaldo: { carpeta: '', conservar: 30 },

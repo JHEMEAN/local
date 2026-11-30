@@ -51,6 +51,10 @@ export async function mostrar(v, app) {
           catch (er) { aviso(er.message, 'error', { duracion: 9000 }); }
           finally { b.disabled = false; }
         } }, icono('check'), 'Probar clave'), el('span.ayuda', 'Verifica la clave y el modelo sin gastar saldo.')) : null,
+        el('label.campo', el('span.etq', 'Modo de lectura'),
+          el('select', { onchange: (e) => { cfg.lecturaIA = e.target.value; marcar(); } },
+            el('option', { value: 'economico', selected: (cfg.lecturaIA || 'economico') === 'economico' }, 'Económico (recomendado): primero una lectura liviana; si quedan dudas, se relee completa'),
+            el('option', { value: 'completo', selected: cfg.lecturaIA === 'completo' }, 'Siempre calidad completa (gasta más tokens)'))),
         el('p.ayuda', 'La clave se guarda solo en este PC (archivo .env) y nunca se envía al celular.')),
 
       el('section.tarjeta',

@@ -37,6 +37,8 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Los datos ya guardados se consultan sin internet.
 
 ## Optimización de llamadas a Claude
+- Lectura en dos pasos (`config.lecturaIA = 'economico'`, por defecto): si la foto se ve nítida, primero se lee una versión liviana (lado mayor 1.000 px, effort "low"); si más del 12 % de los datos queda con confianza "baja", se relee la foto completa (1.500 px, effort "high"). Los tokens de ambas lecturas se suman en el escaneo. Modo "completo" = siempre calidad completa.
+- Reducción de imagen y nitidez en JS puro (`server/imagen.js`, jpeg-js; sin compilación nativa).
 - Prompt de sistema + esquema JSON fijos (aptos para prompt caching).
 - Salida en JSON compacto, sin explicaciones.
 - Usar el endpoint de conteo de tokens para medir el costo real con fotos de prueba.
@@ -76,7 +78,7 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Venta de pescado = pescado que sobró ayer (automático) + traído hoy − sobra hoy. Ganancia = venta − facturas.
 - Facturas de pescado por tanda (`facturasPescado`): kilos = valor / precio por kilo (precio de compra del producto; si no hay, el de venta). Ej. factura de trucha de 200.000 a 20.000/kg = 10 kg.
 - El costo del pescado sale solo de las facturas (no de precio de compra × cantidad).
-- Precios (v5): pechugas 12.000, pechugas con alas 15.000, bagre 14.000.
+- Precios (v5): pechugas 12.000 (todas las pechugas; si la hoja trae otro precio escrito, el escáner usa ese), pechugas con alas 15.000, bagre 14.000.
 - Compra del pescado por kilo (v6): trucha 20.000, bagre 12.000, cabezas 4.000.
 
 ## Costo del pollo (v6)

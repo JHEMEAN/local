@@ -3,7 +3,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const token = new URLSearchParams(location.search).get('t') || '';
-  const LADO_MAX = 1200;      // lado mayor de la imagen enviada
+  const LADO_MAX = 1500;      // lado mayor de la imagen enviada (el PC hace una versión liviana para ahorrar tokens)
   const LADO_PROCESO = 1600;  // tamaño de trabajo para detectar la hoja
 
   const estado = { local: null, foto: null, esquinas: null, enviadas: [], blob: null };
