@@ -300,6 +300,7 @@
           if (!tiene(x.valor)) continue;
           const k = (x.concepto || 'Otros').trim().toLowerCase();
           if (k.startsWith('fiado')) L.fiados += x.valor;
+          else if (k.startsWith('irma')) L.irma = (L.irma || 0) + x.valor;
           else if (k.startsWith('nequi')) L.nequi += x.valor;
           conceptos[x.concepto || 'Otros'] = (conceptos[x.concepto || 'Otros'] || 0) + x.valor;
         }
@@ -382,6 +383,15 @@
     return { ...a, gastos: totalGastos, ganancia: a.venta - a.costo - totalGastos, gananciaPorUnidad: porUnidad, gastosEstimados: gastos.some((g) => g.estimado), gastosFaltantes: gastos.some((g) => g.vacio) };
   }
 
+  /** Clasifica un concepto de "dinero sacado de caja": nequi, fiado, irma u otros. */
+  function tipoCaja(concepto) {
+    const k = String(concepto || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (k.startsWith('nequi')) return 'nequi';
+    if (k.startsWith('fiado')) return 'fiado';
+    if (k.startsWith('irma')) return 'irma';
+    return 'otros';
+  }
+
   /** Ahorro que se separa del cierre de un día: lunes a viernes un valor, sábados y domingos otro. */
   function ahorroDelDia(fecha, cfg) {
     const a = cfg || { semana: 230000, finDeSemana: 280000 };
@@ -409,6 +419,8 @@
     return {
       grupos, conteo, altos, bajos, sumaAltosBajos: altos + bajos,
       otros: efectivo - altos - bajos, efectivo,
+      nequi: suma(grupos, (g) => g.nequi), fiado: suma(grupos, (g) => g.fiado), irma: suma(grupos, (g) => g.irma),
+      nequiFiadoIrma: suma(grupos, (g) => g.nequi + g.fiado + g.irma),
       venta: suma(grupos, (g) => g.venta), faltaSobra: suma(grupos, (g) => g.faltaSobra),
       ahorro, despuesDeAhorro: efectivo - ahorro,
     };
@@ -420,6 +432,7 @@
       const ls = (config.locales || []).filter((l) => l.grupo === g.id && l.activo !== false);
       let efectivo = 0, b100y50 = 0, b20y10 = 0, venta = 0, faltaSobra = 0;
       const billetes = {};
+      const caja = { nequi: 0, fiado: 0, irma: 0, otros: 0 };
       for (const l of ls) {
         const c = cuentasDelDia[l.id];
         if (!c) continue;
@@ -430,10 +443,11 @@
         b100y50 += n(pd[100000]) + n(pd[50000]);
         b20y10 += n(pd[20000]) + n(pd[10000]);
         if (r.tipo !== 'arqueo') { venta += r.venta; faltaSobra += r.faltaSobra; }
+        for (const x of c.fueraCaja || []) caja[tipoCaja(x.concepto)] += n(x.valor);
       }
-      return { id: g.id, nombre: g.nombre, locales: ls.map((l) => l.nombre), efectivo, b100y50, b20y10, venta, faltaSobra, billetes };
+      return { id: g.id, nombre: g.nombre, locales: ls.map((l) => l.nombre), efectivo, b100y50, b20y10, venta, faltaSobra, billetes, ...caja, fueraCaja: caja.nequi + caja.fiado + caja.irma + caja.otros };
     });
   }
 
-  return { calcular, inventarioPollos, pollosVendidosPorLocal, calcularPescado, cierreDefinitivo, ahorroDelDia, esPescado, enviadoA, conGastos, calcularArqueo, sobraParaManana, pendientes, costoEstimado, analizar, totalesGrupo, tiene };
+  return { tipoCaja, calcular, inventarioPollos, pollosVendidosPorLocal, calcularPescado, cierreDefinitivo, ahorroDelDia, esPescado, enviadoA, conGastos, calcularArqueo, sobraParaManana, pendientes, costoEstimado, analizar, totalesGrupo, tiene };
 });

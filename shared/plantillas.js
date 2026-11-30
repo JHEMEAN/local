@@ -71,7 +71,7 @@
 
   function configPorDefecto() {
     return {
-      version: 6,
+      version: 7,
       negocio: 'Punto Fresco',
       grupos: gruposPorDefecto(),
       locales: [
@@ -88,7 +88,7 @@
       },
       billetes: BILLETES.slice(),
       monedas: MONEDAS.slice(),
-      conceptosFueraCaja: ['Nequi', 'Nequi', 'Fiado', 'Otros', 'Otros'],
+      conceptosFueraCaja: ['Nequi', 'Nequi', 'Fiado', 'Irma', 'Otros', 'Otros'],
       // Gastos fijos mensuales (para la ganancia). Terminal y Mecato comparten los gastos del Grupo 2.
       unidadesGasto: unidadesGastoPorDefecto(),
       conceptosGasto: CONCEPTOS_GASTO.slice(),
@@ -116,7 +116,7 @@
       return {
         tipo: 'tienda',
         ventas: [], // { producto, cantidad, valor } — valor es el total de la línea, como se anota en la hoja
-        fueraCaja: [{ concepto: 'Nequi', valor: null }, { concepto: 'Fiado', valor: null }],
+        fueraCaja: [{ concepto: 'Nequi', valor: null }, { concepto: 'Fiado', valor: null }, { concepto: 'Irma', valor: null }],
         adicionalCaja: [{ concepto: 'Otros', valor: null }],
         arqueo: arqueoVacio(config),
         costos: [],
@@ -158,7 +158,13 @@
    * agrega los envíos a destinos nuevos de la configuración. No borra datos.
    */
   function normalizarCuenta(datos, config, local) {
-    if (!datos || datos.tipo === 'tienda' || datos.tipo === 'arqueo') return datos;
+    if (!datos || datos.tipo === 'arqueo') return datos;
+    // "Irma" es una casilla fija de "dinero sacado de caja" en todos los locales.
+    if (Array.isArray(datos.fueraCaja) && !datos.fueraCaja.some((x) => /^irma/i.test(String(x.concepto || '').trim()))) {
+      const i = datos.fueraCaja.findIndex((x) => /^otro/i.test(String(x.concepto || '')));
+      datos.fueraCaja.splice(i >= 0 ? i : datos.fueraCaja.length, 0, { concepto: 'Irma', valor: null });
+    }
+    if (datos.tipo === 'tienda') return datos;
     if (!Array.isArray(datos.envios)) {
       datos.envios = enviosVacios(config, local);
       if (datos.lleva && datos.envios[0]) {

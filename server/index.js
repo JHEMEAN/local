@@ -45,6 +45,15 @@ function leerConfig() {
   if ((c.version || 1) < 4) migrarConfigV4(c);
   if ((c.version || 1) < 5) migrarConfigV5(c);
   if ((c.version || 1) < 6) migrarConfigV6(c);
+  if ((c.version || 1) < 7) {
+    // v7: "Irma" como casilla fija de dinero sacado de caja
+    if (!(c.conceptosFueraCaja || []).some((x) => /^irma/i.test(x))) {
+      const i = c.conceptosFueraCaja.findIndex((x) => /^otro/i.test(x));
+      c.conceptosFueraCaja.splice(i >= 0 ? i : c.conceptosFueraCaja.length, 0, 'Irma');
+    }
+    c.version = 7;
+    guardarConfig(c);
+  }
   for (const l of c.locales) if (!Array.isArray(l.enviaA)) l.enviaA = l.enviaA ? [l.enviaA] : [];
   return c;
 }

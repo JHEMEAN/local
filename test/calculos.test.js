@@ -307,3 +307,26 @@ test('Pollos vendidos del período: quedaron ayer + entregados + recibidos − s
   assert.strictEqual(config.precios.mercado.costoPollo, 20000);
   assert.strictEqual(prod(config.precios.principal.adicionales, 'Bagre').compra, 12000);
 });
+
+test('Cierre: venta de los 3 grupos, Nequi, fiado, Irma y su suma; "Irma" es casilla fija', () => {
+  const dia = {};
+  for (const id of ['mercado', 'terminal', 'mecato', 'principal']) dia[id] = P.cuentaVacia(config, local(id));
+  const caja = (id, concepto, valor) => { const x = dia[id].fueraCaja.find((f) => f.concepto === concepto && f.valor === null); x.valor = valor; };
+  assert.ok(dia.mercado.fueraCaja.some((x) => x.concepto === 'Irma'));
+  assert.ok(dia.mecato.fueraCaja.some((x) => x.concepto === 'Irma'));
+  caja('mercado', 'Nequi', 47000); caja('mercado', 'Nequi', 23000); caja('mercado', 'Fiado', 76000); caja('mercado', 'Irma', 50000);
+  caja('mecato', 'Nequi', 5000); caja('principal', 'Irma', 100000); caja('principal', 'Fiado', 60000);
+  fila(dia.mercado.entregados.filas, 23000).cantidad = 10;
+  dia.mecato.ventas = [{ producto: 'Agua', cantidad: 1, valor: 2500 }];
+  const k = C.cierreDefinitivo(dia, config, '2026-11-30');
+  assert.strictEqual(k.nequi, 75000);
+  assert.strictEqual(k.fiado, 136000);
+  assert.strictEqual(k.irma, 150000);
+  assert.strictEqual(k.nequiFiadoIrma, 75000 + 136000 + 150000);
+  assert.strictEqual(k.venta, 230000 + 2500);
+  // una cuenta guardada antes de la v7 recibe la casilla Irma
+  const vieja = P.cuentaVacia(config, local('terminal'));
+  vieja.fueraCaja = vieja.fueraCaja.filter((x) => x.concepto !== 'Irma');
+  P.normalizarCuenta(vieja, config, local('terminal'));
+  assert.ok(vieja.fueraCaja.some((x) => x.concepto === 'Irma'));
+});
