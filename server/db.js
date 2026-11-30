@@ -22,6 +22,9 @@ async function abrir(rutaArchivo) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, local TEXT, texto TEXT NOT NULL,
       hecho INTEGER NOT NULL DEFAULT 0, creado TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_notas_fecha ON notas(fecha);
+    CREATE TABLE IF NOT EXISTS gastos (
+      mes TEXT NOT NULL, unidad TEXT NOT NULL, items TEXT NOT NULL, actualizado TEXT NOT NULL,
+      PRIMARY KEY (mes, unidad));
     CREATE TABLE IF NOT EXISTS escaneos (
       id INTEGER PRIMARY KEY AUTOINCREMENT, local TEXT, fecha TEXT NOT NULL, archivo TEXT NOT NULL,
       estado TEXT NOT NULL, resultado TEXT, error TEXT, intentos INTEGER NOT NULL DEFAULT 0,

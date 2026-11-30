@@ -179,3 +179,21 @@ test('No se aceptan valores negativos, salvo deudas o préstamos', () => {
   assert.ok(cuenta.adicionalCaja.some((x) => x.valor === -20000));
   assert.strictEqual(avisos.length, 2);
 });
+
+test('Ganancia por local resta los gastos fijos (Grupo 2 compartido)', () => {
+  const cuentas = [
+    { local: 'mercado', fecha: '2026-11-27', datos: (() => { const c = P.cuentaVacia(config, local('mercado')); fila(c.entregados.filas, 23000).cantidad = 10; return c; })() },
+    { local: 'terminal', fecha: '2026-11-27', datos: E2.aplicar(P.cuentaVacia(config, local('terminal')), foto('terminal')).cuenta },
+    { local: 'mecato', fecha: '2026-11-27', datos: E2.aplicar(P.cuentaVacia(config, local('mecato')), foto('mecato')).cuenta },
+  ];
+  const a = C.analizar(cuentas, config);
+  const g = C.conGastos(a, [
+    { unidad: 'mercado', locales: ['mercado'], total: 100000, items: [] },
+    { unidad: 'g2', locales: ['terminal', 'mecato'], total: 50000, items: [] },
+  ]);
+  const g2 = g.gananciaPorUnidad.find((u) => u.unidad === 'g2');
+  assert.strictEqual(g2.venta, 83000 + 97400);
+  assert.strictEqual(g2.ganancia, 83000 + 97400 - 50000);
+  assert.strictEqual(g.gananciaPorUnidad.find((u) => u.unidad === 'mercado').ganancia, 230000 - 100000);
+  assert.strictEqual(g.ganancia, a.venta - a.costo - 150000);
+});

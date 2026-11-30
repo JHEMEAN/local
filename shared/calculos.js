@@ -231,6 +231,22 @@
     };
   }
 
+  /**
+   * Agrega los gastos fijos al análisis y calcula la ganancia por unidad de gasto.
+   * @param {object} a resultado de analizar()
+   * @param {Array<{unidad, nombre, locales, total, items, estimado}>} gastos ya prorrateados al período
+   */
+  function conGastos(a, gastos) {
+    const porUnidad = gastos.map((g) => {
+      const ls = a.porLocal.filter((l) => (g.locales || []).includes(l.id));
+      const venta = suma(ls, (l) => l.venta);
+      const costo = suma(ls, (l) => l.costo);
+      return { ...g, venta, costo, ganancia: venta - costo - g.total };
+    });
+    const totalGastos = suma(gastos, (g) => g.total);
+    return { ...a, gastos: totalGastos, ganancia: a.venta - a.costo - totalGastos, gananciaPorUnidad: porUnidad, gastosEstimados: gastos.some((g) => g.estimado), gastosFaltantes: gastos.some((g) => g.vacio) };
+  }
+
   /** Totales de efectivo por grupo para un día (lo que en el Excel era "TOTAL LOCAL 1 Y 2"). */
   function totalesGrupo(cuentasDelDia, config) {
     return (config.grupos || []).map((g) => {
@@ -250,5 +266,5 @@
     });
   }
 
-  return { calcular, calcularArqueo, sobraParaManana, pendientes, costoEstimado, analizar, totalesGrupo, tiene };
+  return { calcular, conGastos, calcularArqueo, sobraParaManana, pendientes, costoEstimado, analizar, totalesGrupo, tiene };
 });

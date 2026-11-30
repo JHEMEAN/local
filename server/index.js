@@ -36,6 +36,12 @@ function leerConfig() {
   for (const k of Object.keys(def)) if (c[k] === undefined) c[k] = def[k];
   for (const l of c.locales) if (!c.precios[l.id]) c.precios[l.id] = def.precios[l.id] || { pollos: Plantillas.PRECIOS_POLLO.slice(), adicionales: [], partido: [], cobroPartido: 4000, costoPollo: null };
   if ((c.version || 1) < 2) migrarConfigV2(c, def);
+  if ((c.version || 1) < 3) {
+    c.unidadesGasto = c.unidadesGasto || Plantillas.unidadesGastoPorDefecto();
+    c.conceptosGasto = c.conceptosGasto || Plantillas.CONCEPTOS_GASTO.slice();
+    c.version = 3;
+    guardarConfig(c);
+  }
   return c;
 }
 
@@ -129,6 +135,42 @@ function cuentasDelPeriodo(desde, hasta, config) {
     const c = cargarCuenta(local, f.fecha, config);
     return { local: f.local, fecha: f.fecha, datos: c.datos };
   }).filter(Boolean);
+}
+
+// ---------- gastos fijos mensuales ----------
+const diasDelMes = (mes) => { const [y, m] = mes.split('-').map(Number); return new Date(y, m, 0).getDate(); };
+/** Gastos de una unidad en un mes: los guardados, o si no hay, los del último mes anterior (copiados). */
+function gastosDe(mes, unidad, config) {
+  const f = db.uno('SELECT items, actualizado FROM gastos WHERE mes = ? AND unidad = ?', [mes, unidad]);
+  if (f) return { items: json(f.items, []), guardado: true, actualizado: f.actualizado };
+  const prev = db.uno('SELECT mes, items FROM gastos WHERE unidad = ? AND mes < ? ORDER BY mes DESC LIMIT 1', [unidad, mes]);
+  if (prev) return { items: json(prev.items, []), guardado: false, copiadoDe: prev.mes };
+  return { items: (config.conceptosGasto || []).map((c) => ({ concepto: c, valor: null })), guardado: false, vacio: true };
+}
+/** Gastos de cada unidad prorrateados al período (los días del período dentro de cada mes / días del mes). */
+function gastosDelPeriodo(desde, hasta, config) {
+  const meses = [];
+  for (let d = new Date(desde.slice(0, 7) + '-01T12:00:00'); fechaLocal(d) <= hasta; d.setMonth(d.getMonth() + 1)) meses.push(fechaLocal(d).slice(0, 7));
+  return (config.unidadesGasto || []).map((u) => {
+    let total = 0, estimado = false, vacio = false;
+    const items = {};
+    for (const mes of meses) {
+      const ini = desde > mes + '-01' ? desde : mes + '-01';
+      const finMes = `${mes}-${String(diasDelMes(mes)).padStart(2, '0')}`;
+      const fin = hasta < finMes ? hasta : finMes;
+      const dias = Math.round((new Date(fin + 'T12:00:00') - new Date(ini + 'T12:00:00')) / 864e5) + 1;
+      const parte = dias / diasDelMes(mes);
+      const g = gastosDe(mes, u.id, config);
+      if (!g.guardado) estimado = true;
+      if (g.vacio) vacio = true;
+      for (const it of g.items) {
+        const v = (typeof it.valor === 'number' ? it.valor : 0) * parte;
+        total += v;
+        items[it.concepto] = (items[it.concepto] || 0) + v;
+      }
+    }
+    return { unidad: u.id, nombre: u.nombre, locales: u.locales, total: Math.round(total), items: Object.entries(items).map(([concepto, valor]) => ({ concepto, valor: Math.round(valor) })), estimado, vacio };
+  });
 }
 
 // ---------- respaldo automático ----------
@@ -392,7 +434,27 @@ async function iniciar(opciones = {}) {
     const { desde, hasta } = req.query;
     if (!esFecha(desde) || !esFecha(hasta)) return res.status(400).json({ error: 'Rango inválido' });
     const config = leerConfig();
-    res.json({ desde, hasta, ...Calculos.analizar(cuentasDelPeriodo(desde, hasta, config), config) });
+    const a = Calculos.analizar(cuentasDelPeriodo(desde, hasta, config), config);
+    res.json({ desde, hasta, ...Calculos.conGastos(a, gastosDelPeriodo(desde, hasta, config)) });
+  });
+
+  // gastos fijos mensuales por unidad (Principal, Mercado, Grupo 2)
+  api.get('/gastos/:mes', (req, res) => {
+    if (!/^\d{4}-\d{2}$/.test(req.params.mes)) return res.status(400).json({ error: 'Mes inválido' });
+    const config = leerConfig();
+    res.json({ mes: req.params.mes, conceptos: config.conceptosGasto, unidades: (config.unidadesGasto || []).map((u) => ({ ...u, ...gastosDe(req.params.mes, u.id, config) })) });
+  });
+  api.put('/gastos/:mes/:unidad', (req, res) => {
+    const config = leerConfig();
+    if (!/^\d{4}-\d{2}$/.test(req.params.mes) || !(config.unidadesGasto || []).some((u) => u.id === req.params.unidad)) return res.status(400).json({ error: 'Mes o local inválido' });
+    const items = (Array.isArray(req.body && req.body.items) ? req.body.items : [])
+      .map((x) => ({ concepto: String(x.concepto || '').trim(), valor: typeof x.valor === 'number' && isFinite(x.valor) ? x.valor : null }))
+      .filter((x) => x.concepto);
+    if (items.some((x) => x.valor !== null && x.valor < 0)) return res.status(400).json({ error: 'Los gastos no pueden ser negativos.' });
+    db.ejecutar(`INSERT INTO gastos (mes, unidad, items, actualizado) VALUES (?, ?, ?, ?)
+      ON CONFLICT(mes, unidad) DO UPDATE SET items = excluded.items, actualizado = excluded.actualizado`, [req.params.mes, req.params.unidad, JSON.stringify(items), ahora()]);
+    programarRespaldo();
+    res.json({ ok: true });
   });
 
   // notas por día

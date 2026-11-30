@@ -30,7 +30,7 @@ export function el(tag, attrs, ...hijos) {
 
 // ---------- números ----------
 const fmtNum = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
-export const pesos = (v) => (typeof v === 'number' && isFinite(v) ? '$ ' + fmtNum.format(Math.round(v)) : '—');
+export const pesos = (v) => (typeof v === 'number' && isFinite(v) ? (v < 0 ? '−$ ' : '$ ') + fmtNum.format(Math.abs(Math.round(v))) : '—');
 export const pesosSigno = (v) => (typeof v === 'number' ? (v > 0 ? '+' : v < 0 ? '−' : '') + '$ ' + fmtNum.format(Math.abs(Math.round(v))) : '—');
 export const numero = (v) => (typeof v === 'number' && isFinite(v) ? fmtNum.format(v) : '');
 export const pesosCorto = (v) => {

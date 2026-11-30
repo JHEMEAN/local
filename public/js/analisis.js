@@ -1,5 +1,5 @@
 // Análisis semanal y mensual: ventas, ganancia estimada, falta/sobra, pollos y productos.
-import { poner, el, icono, api, pesos, pesosSigno, pesosCorto, numero, hoy, sumarDias, inicioSemana, finDeMes, nombreMes, fechaCorta, fechaLarga, diaSemana, deFecha, aFecha } from './util.js';
+import { poner, el, icono, api, aviso, modal, leerNumero, pesos, pesosSigno, pesosCorto, numero, hoy, sumarDias, inicioSemana, finDeMes, nombreMes, fechaCorta, fechaLarga, diaSemana, deFecha, aFecha } from './util.js';
 
 let modo = 'mes';
 let ancla = hoy();
@@ -47,7 +47,7 @@ export async function mostrar(v, app) {
     a.dias === 0 ? el('div.vacio', icono('grafica'), el('p', 'No hay cuentas guardadas en este período.'), el('p.ayuda', 'Guarda las cuentas diarias y aquí verás el análisis.')) : [
       el('div.kpis',
         kpi('Ventas', pesos(a.venta), cambio(a.venta, ant.venta)),
-        kpi('Ganancia estimada', pesos(a.ganancia), a.costoCubierto ? 'Ventas − costos registrados' : 'Parcial: faltan precios de compra', !a.costoCubierto),
+        kpi('Ganancia estimada', pesos(a.ganancia), a.gastosFaltantes ? 'Faltan gastos del mes por registrar' : !a.costoCubierto ? 'Parcial: faltan precios de compra' : 'Ventas − costos − gastos', a.gastosFaltantes || !a.costoCubierto),
         kpi('Falta / sobra en caja', pesosSigno(a.faltaSobra), a.faltaSobra < 0 ? 'Faltante acumulado' : 'Sobrante acumulado', a.faltaSobra < 0),
         kpi('Pollos entregados', numero(a.pollosEntregados), `${numero(a.pollosPartidos)} partidos`),
         kpi('Fiados', pesos(a.fiados), `Nequi: ${pesos(a.nequi)}`),
@@ -55,6 +55,7 @@ export async function mostrar(v, app) {
       el('div.tarjeta.grafico-tarjeta',
         el('div.tarjeta-cab', el('h2', 'Ventas por día'), el('span.ayuda', 'Todos los locales')),
         graficoBarras(a.porDia, r, app)),
+      tarjetaGanancia(a, r, recargar),
       el('div.dos-col.ancho',
         el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Por local')), tablaLocales(a)),
         el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Por grupo')), tablaGrupos(a))),
@@ -62,6 +63,60 @@ export async function mostrar(v, app) {
       (a.productosTienda || []).length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Productos vendidos en la tienda'), el('span.ayuda', 'Mecato · según las líneas de la hoja')), tablaTienda(a)) : null,
       el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Detalle por día')), tablaDias(a, app)),
     ]));
+}
+
+// ---------- ganancia y gastos fijos ----------
+function tarjetaGanancia(a, r, recargar) {
+  const mes = r.desde.slice(0, 7);
+  const filas = (a.gananciaPorUnidad || []).map((u) => [
+    el('span', u.nombre, u.vacio ? el('span.chip.chip-amarillo', 'sin gastos') : u.estimado ? el('span.chip', { title: 'Se usaron los gastos del último mes registrado' }, 'mes anterior') : null),
+    pesos(u.venta), pesos(u.costo), el('span', { title: u.items.map((i) => `${i.concepto}: ${pesos(i.valor)}`).join('\n') }, pesos(u.total)),
+    el('strong.' + (u.ganancia < 0 ? 'neg' : 'pos'), pesosSigno(u.ganancia)),
+  ]);
+  const tot = a.gananciaPorUnidad || [];
+  return el('div.tarjeta',
+    el('div.tarjeta-cab',
+      el('div', el('h2', 'Ganancia por local'), el('span.ayuda', modo === 'semana' ? 'Gastos fijos del mes en proporción a los días de la semana.' : 'Ventas − costos registrados − gastos fijos del mes.')),
+      el('button.btn', { type: 'button', onclick: () => editarGastos(mes, recargar) }, icono('lapiz'), `Gastos de ${nombreMes(mes)}`)),
+    tabla(['Local', 'Ventas', 'Costos', 'Gastos fijos', 'Ganancia'], filas,
+      ['Total', pesos(tot.reduce((s, u) => s + u.venta, 0)), pesos(tot.reduce((s, u) => s + u.costo, 0)), pesos(a.gastos || 0), el('strong.' + (a.ganancia < 0 ? 'neg' : 'pos'), pesosSigno(a.ganancia))]));
+}
+
+async function editarGastos(mes, alGuardar) {
+  const g = await api('/gastos/' + mes);
+  const bloques = g.unidades.map((u) => {
+    const items = u.items.map((x) => ({ ...x }));
+    const lista = el('div.tabla.t-concepto');
+    const total = el('strong');
+    const recalcular = () => { total.textContent = pesos(items.reduce((s, x) => s + (typeof x.valor === 'number' ? x.valor : 0), 0)); };
+    const dibujar = () => {
+      poner(lista, items.map((x, i) => el('div.fila',
+        el('input.c.texto', { type: 'text', value: x.concepto, 'aria-label': 'Concepto', oninput: (e) => { x.concepto = e.target.value; } }),
+        el('input.c.pesos', { type: 'text', inputmode: 'decimal', value: x.valor == null ? '' : numero(x.valor), placeholder: '$ 0', 'aria-label': `Valor de ${x.concepto}`,
+          oninput: (e) => { const v = leerNumero(e.target.value); const mal = Number.isNaN(v) || (typeof v === 'number' && v < 0); e.target.classList.toggle('invalido', mal); if (!mal) { x.valor = v; recalcular(); } },
+          onblur: (e) => { if (!e.target.classList.contains('invalido')) e.target.value = x.valor == null ? '' : numero(x.valor); } }),
+        el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', onclick: () => { items.splice(i, 1); dibujar(); recalcular(); } }, icono('basura')))));
+    };
+    dibujar(); recalcular();
+    const caja = el('div.gasto-unidad',
+      el('div.gasto-cab', el('h3', u.nombre), total),
+      u.copiadoDe ? el('p.ayuda', `Copiado de ${nombreMes(u.copiadoDe)}. Corrige lo que cambió y guarda.`) : u.vacio ? el('p.ayuda', 'Aún no hay gastos registrados.') : null,
+      lista,
+      el('button.btn.btn-texto', { type: 'button', onclick: () => { items.push({ concepto: '', valor: null }); dibujar(); lista.querySelector('.fila:last-child input').focus(); } }, icono('mas'), 'Agregar gasto'));
+    return { u, items, caja };
+  });
+  const m = modal(`Gastos fijos · ${nombreMes(mes)}`, [
+    el('p.ayuda', 'Gastos mensuales de cada local. Terminal y Mecato comparten los del Grupo 2.'),
+    el('div.gastos-grid', bloques.map((b) => b.caja)),
+    el('div.acciones',
+      el('button.btn', { type: 'button', onclick: () => m.cerrar() }, 'Cancelar'),
+      el('button.btn.btn-rojo', { type: 'button', onclick: async () => {
+        try {
+          for (const b of bloques) await api(`/gastos/${mes}/${b.u.id}`, { method: 'PUT', body: { items: b.items } });
+          m.cerrar(); aviso(`Gastos de ${nombreMes(mes)} guardados`, 'ok'); alGuardar();
+        } catch (e) { aviso(e.message, 'error'); }
+      } }, icono('guardar'), 'Guardar gastos')),
+  ], { ancho: true });
 }
 
 function kpi(titulo, valor, sub, alerta) {

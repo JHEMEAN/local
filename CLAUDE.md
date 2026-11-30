@@ -64,6 +64,11 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Productos especiales/de temporada (rosados en el Excel): permitir agregarlos con **precio de venta y precio de compra**.
 - Registrar precio de compra donde se tenga (ej. costo de pescado para la contabilidad mensual) para calcular ganancias.
 
+## Gastos fijos y ganancia
+- Gastos MENSUALES por unidad: Local Principal, Mercado y Grupo 2 (Terminal + Mecato comparten). Base: Arriendo, Servicios públicos, Empleados; se pueden agregar más (`config.unidadesGasto`, `config.conceptosGasto`, tabla `gastos`).
+- Un mes sin gastos guardados usa los del último mes registrado (marcado "mes anterior").
+- Ganancia = ventas − costos registrados (precio de compra) − gastos fijos. En la vista semanal los gastos se prorratean por días.
+
 ## Estado (v0.1)
 - Hecho: app base completa (ver README). Cálculos verificados contra el Excel (`npm test`).
 - v0.2: prompt y esquema ajustados con 4 fotos reales (transcritas en `test/fotos/*.json`, usadas en las pruebas). Aún sin probar contra la API real (falta clave).

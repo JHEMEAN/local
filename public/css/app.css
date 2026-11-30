@@ -157,6 +157,13 @@ hr { border: 0; border-top: 1px dashed var(--borde-2); margin: 8px 0; }
 .t-simple .fila { grid-template-columns: 200px; }
 .t-venta .fila { grid-template-columns: minmax(160px, 1fr) 80px 130px 32px; }
 .rev-fotos { display: grid; gap: 8px; }
+.gastos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+.gasto-unidad { display: grid; gap: 8px; align-content: start; padding: 12px; border: 1px solid var(--borde); border-radius: var(--radio-2); }
+.gasto-unidad h3 { margin: 0; font-size: 14px; }
+.gasto-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.gasto-unidad .t-concepto .fila { grid-template-columns: minmax(150px, 1fr) 115px 32px; }
+.gasto-cab strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.modal.ancho { width: min(1080px, 100%); }
 .rev-fotos.varias { grid-template-columns: 1fr 1fr; }
 .rev-fotos.varias .rev-foto img { max-height: 260px; }
 .prod { display: flex; align-items: center; gap: 6px; min-width: 0; }

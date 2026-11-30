@@ -44,10 +44,16 @@
   ];
 
   const clonar = (x) => JSON.parse(JSON.stringify(x));
+  const CONCEPTOS_GASTO = ['Arriendo', 'Servicios públicos', 'Empleados'];
+  const unidadesGastoPorDefecto = () => [
+    { id: 'principal', nombre: 'Local Principal', locales: ['principal'] },
+    { id: 'mercado', nombre: 'Mercado', locales: ['mercado'] },
+    { id: 'g2', nombre: 'Grupo 2 · Terminal y Mecato', locales: ['terminal', 'mecato'] },
+  ];
 
   function configPorDefecto() {
     return {
-      version: 2,
+      version: 3,
       negocio: 'Punto Fresco',
       grupos: [
         { id: 'g1', nombre: 'Grupo 1 · Principal y Mercado' },
@@ -69,6 +75,9 @@
       billetes: BILLETES.slice(),
       monedas: MONEDAS.slice(),
       conceptosFueraCaja: ['Nequi', 'Nequi', 'Fiado', 'Otros', 'Otros'],
+      // Gastos fijos mensuales (para la ganancia). Terminal y Mecato comparten los gastos del Grupo 2.
+      unidadesGasto: unidadesGastoPorDefecto(),
+      conceptosGasto: CONCEPTOS_GASTO.slice(),
       respaldo: { carpeta: '', conservar: 30 },
     };
   }
@@ -122,5 +131,5 @@
     };
   }
 
-  return { configPorDefecto, cuentaVacia, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
+  return { configPorDefecto, unidadesGastoPorDefecto, CONCEPTOS_GASTO, cuentaVacia, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
 });
