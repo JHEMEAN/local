@@ -54,6 +54,20 @@ function leerConfig() {
     c.version = 7;
     guardarConfig(c);
   }
+  if ((c.version || 1) < 8) {
+    // v8: 5 casillas de Nequi fijas y un color de fondo por pestaña
+    const nequis = (c.conceptosFueraCaja || []).filter((x) => /^nequi/i.test(x)).length;
+    if (nequis < Plantillas.NEQUI_FIJOS) {
+      const i = c.conceptosFueraCaja.map((x) => /^nequi/i.test(x)).lastIndexOf(true) + 1;
+      c.conceptosFueraCaja.splice(i, 0, ...Array(Plantillas.NEQUI_FIJOS - nequis).fill('Nequi'));
+    }
+    const extra = ['#eef6ff', '#eefaf0', '#f4efff'];
+    let k = 0;
+    for (const l of c.locales) if (!l.color) l.color = Plantillas.COLORES[l.id] || extra[k++ % extra.length];
+    if (!c.colorCierre) c.colorCierre = '#eef0f4';
+    c.version = 8;
+    guardarConfig(c);
+  }
   for (const l of c.locales) if (!Array.isArray(l.enviaA)) l.enviaA = l.enviaA ? [l.enviaA] : [];
   return c;
 }

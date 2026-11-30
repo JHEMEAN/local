@@ -330,3 +330,16 @@ test('Cierre: venta de los 3 grupos, Nequi, fiado, Irma y su suma; "Irma" es cas
   P.normalizarCuenta(vieja, config, local('terminal'));
   assert.ok(vieja.fueraCaja.some((x) => x.concepto === 'Irma'));
 });
+
+test('5 casillas de Nequi fijas en todos los locales (también en cuentas guardadas antes)', () => {
+  for (const id of ['mercado', 'terminal', 'mecato', 'principal']) {
+    const c = P.cuentaVacia(config, local(id));
+    assert.strictEqual(c.fueraCaja.filter((x) => x.concepto === 'Nequi').length, 5, id);
+  }
+  const vieja = P.cuentaVacia(config, local('mercado'));
+  vieja.fueraCaja = [{ concepto: 'Nequi', valor: 47000 }, { concepto: 'Fiado', valor: 1000 }, { concepto: 'Irma', valor: null }];
+  P.normalizarCuenta(vieja, config, local('mercado'));
+  assert.deepStrictEqual(vieja.fueraCaja.map((x) => x.concepto), ['Nequi', 'Nequi', 'Nequi', 'Nequi', 'Nequi', 'Fiado', 'Irma']);
+  assert.strictEqual(vieja.fueraCaja[0].valor, 47000);
+  assert.ok(config.locales.every((l) => /^#[0-9a-f]{6}$/i.test(l.color)));
+});

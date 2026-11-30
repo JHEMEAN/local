@@ -25,7 +25,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--fondo-2); color: var(--texto); font: 14px/1.45 var(--fuente); -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--fondo-pestana, var(--fondo-2)); transition: background-color 200ms ease; color: var(--texto); font: 14px/1.45 var(--fuente); -webkit-font-smoothing: antialiased; }
 h1, h2, h3, h4 { margin: 0; font-weight: 650; letter-spacing: -.01em; }
 h1 { font-size: 22px; }
 h2 { font-size: 16px; }
@@ -106,7 +106,9 @@ hr { border: 0; border-top: 1px dashed var(--borde-2); margin: 8px 0; }
 .grupo-locales { display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--fondo); border: 1px solid var(--borde); border-radius: 12px; }
 .grupo-nombre { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; color: var(--texto-3); padding: 0 8px 0 6px; }
 .local-tab { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 0; border-radius: 9px; background: none; cursor: pointer; font-weight: 600; color: var(--texto-2); transition: background var(--t), color var(--t); }
-.local-tab:hover { background: var(--fondo-2); color: var(--texto); }
+.local-tab { background: var(--tab-color, transparent); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06); }
+.local-tab.activa { box-shadow: none; }
+.local-tab:hover { filter: brightness(0.97); color: var(--texto); }
 .local-tab.activa { background: var(--rojo); color: #fff; }
 .punto-estado { width: 8px; height: 8px; border-radius: 50%; background: var(--borde-2); box-shadow: 0 0 0 2px rgba(255, 255, 255, .7); }
 .punto-estado.completa { background: #2a9d55; }
@@ -161,6 +163,7 @@ hr { border: 0; border-top: 1px dashed var(--borde-2); margin: 8px 0; }
 .mini-total.destacado { background: var(--amarillo-suave); }
 .tab-cierre { color: var(--rojo); }
 .tab-cierre.activa { background: var(--amarillo); color: #3a2a00; }
+body.con-color .barra { box-shadow: 0 1px 0 rgba(0, 0, 0, .03); }
 .cierre { display: grid; gap: 14px; }
 .cierre-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; }
 .cierre-billetes { display: grid; gap: 4px; }
@@ -402,6 +405,7 @@ ul.notas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .chip-edit { display: inline-flex; align-items: center; border: 1px solid var(--borde-2); border-radius: var(--radio-2); padding-right: 2px; background: #fff; }
 .chip-edit input.c { width: 92px; border: 0; height: 32px; box-shadow: none; }
 .chip-edit .btn-icono { width: 26px; height: 26px; }
+input.color { width: 44px; height: 34px; padding: 2px; border: 1px solid var(--borde-2); border-radius: var(--radio-2); background: #fff; cursor: pointer; }
 .destinos { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .check-chico { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .check-chico .ico { width: 14px; height: 14px; color: #e0a800; }

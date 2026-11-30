@@ -72,7 +72,7 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 ## Cierre definitivo y ahorro
 - Pestaña "Cierre definitivo" (junto a los grupos en Cuentas del día): suma los 3 grupos. Cuántos billetes de 100k y 50k, de 20k y 10k, la suma de esos dos totales y el total de efectivo entregado.
 - El cierre también muestra la venta total del día (3 grupos), Nequi recibido, fiado, lo sacado por Irma y la suma Nequi + fiado + Irma (también por grupo).
-- "Irma" es casilla fija de "dinero sacado de caja" en todos los locales (v7). Los conceptos se clasifican por la primera palabra: nequi / fiado / irma / otros.
+- "Irma" es casilla fija de "dinero sacado de caja" en todos los locales (v7); también 5 casillas de Nequi fijas (v8). Los conceptos se clasifican por la primera palabra: nequi / fiado / irma / otros.
 - Ahorro: se separa del cierre de cada día con cuentas: 230.000 de lunes a viernes, 280.000 sábados y domingos (`config.ahorro`). NO se resta de la ganancia; el análisis semanal/mensual muestra el acumulado.
 
 ## Sector pescado
@@ -114,7 +114,7 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - [ ] Mecato: definir cuando tenga facturación electrónica.
 
 ## Interfaz
-- Blanco de base, detalles solo en rojo y amarillo. Sencilla, fluida, refinada; pestañas y casillas ordenadas.
+- Blanco de base, detalles solo en rojo y amarillo. Excepción pedida: cada pestaña de Cuentas del día tiene su color de fondo suave (`locales[].color`, `colorCierre`), editable en Configuración. Sencilla, fluida, refinada; pestañas y casillas ordenadas.
 - Guiado: al llenar un campo se resalta la siguiente casilla a llenar (orden configurable).
 - Llenado manual o automático por escaneo (la IA rellena las casillas; revisión antes de guardar).
 - Base de datos de cuentas diarias, separación por meses, análisis semanal y mensual (ventas, ganancias, productos vendidos).

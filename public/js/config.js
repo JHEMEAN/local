@@ -60,9 +60,10 @@ export async function mostrar(v, app) {
       el('section.tarjeta',
         el('div.tarjeta-cab', el('h2', 'Locales y grupos')),
         el('div.tabla-scroll', el('table.datos.editable',
-          el('thead', el('tr', ['Local', 'Tipo', 'Grupo', 'Le envía a', 'Activo'].map((h) => el('th', h)))),
+          el('thead', el('tr', ['Local', 'Color', 'Tipo', 'Grupo', 'Le envía a', 'Activo'].map((h) => el('th', h)))),
           el('tbody', cfg.locales.map((l) => el('tr',
             el('td', txt(l, 'nombre', 'Nombre del local')),
+            el('td', el('input.color', { type: 'color', value: l.color || '#ffffff', 'aria-label': `Color de fondo de ${l.nombre}`, title: 'Color de fondo de la pestaña', oninput: (e) => { l.color = e.target.value; marcar(); } })),
             el('td', el('select', { onchange: (e) => { l.tipo = e.target.value; marcar(); redibujar(); } },
               [['principal', 'Pollo · principal'], ['satelite', 'Pollo · envía a otros'], ['tienda', 'Tienda (lista de ventas)'], ['arqueo', 'Solo arqueo de caja']].map(([k, t]) => el('option', { value: k, selected: l.tipo === k }, t)))),
             el('td', el('select', { onchange: (e) => { l.grupo = e.target.value; marcar(); } }, cfg.grupos.map((g) => el('option', { value: g.id, selected: l.grupo === g.id }, g.nombre)))),
@@ -82,6 +83,7 @@ export async function mostrar(v, app) {
             cfg.precios[id] = clonar(cfg.precios[cfg.locales[1] ? cfg.locales[1].id : cfg.locales[0].id]);
             marcar(); redibujar();
           } }, icono('mas'), 'Agregar local')),
+        el('label.campo.corto', el('span.etq', 'Color de la pestaña "Cierre definitivo"'), el('input.color', { type: 'color', value: cfg.colorCierre || '#eef0f4', oninput: (e) => { cfg.colorCierre = e.target.value; marcar(); } })),
         el('h3', 'Grupos'),
         el('div.lista-grupos', cfg.grupos.map((g) => el('label.campo', el('span.etq', 'Nombre del grupo'), txt(g, 'nombre', 'Nombre del grupo')))),
         el('p.ayuda', 'El efectivo y los gastos se suman por grupo. El orden de los grupos es el orden de la barra de locales.')),
@@ -118,7 +120,7 @@ export async function mostrar(v, app) {
 
       el('section.tarjeta',
         el('div.tarjeta-cab', el('h2', 'Caja')),
-        el('label.campo', el('span.etq', 'Casillas de "ventas que no están en caja" (separadas por coma)'),
+        el('label.campo', el('span.etq', 'Casillas de "dinero sacado de caja" (separadas por coma). Nequi, Fiado e Irma se suman en el cierre.'),
           el('input.c.texto', { type: 'text', value: cfg.conceptosFueraCaja.join(', '), oninput: (e) => { cfg.conceptosFueraCaja = e.target.value.split(',').map((s) => s.trim()).filter(Boolean); marcar(); } }))),
 
       el('section.tarjeta',

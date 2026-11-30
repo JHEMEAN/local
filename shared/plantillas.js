@@ -52,6 +52,9 @@
   const clonar = (x) => JSON.parse(JSON.stringify(x));
   const CONCEPTOS_GASTO = ['Arriendo', 'Servicios públicos', 'Empleados'];
   const PRECIO_PROMEDIO = 23600;
+  const NEQUI_FIJOS = 5; // casillas de Nequi fijas en "dinero sacado de caja"
+  // Color de fondo de cada pestaña (tonos suaves para identificarla de un vistazo).
+  const COLORES = { mercado: '#fff5d6', terminal: '#ffe9dc', mecato: '#f3ecfb', principal: '#fde3e0' };
   // Costo promedio de cada pollo entero que llega a los locales. El partido sale de estos pollos
   // (al partirlo se gana el cobro por partir, 4.000), por eso el partido y las piezas no llevan precio de compra.
   const COSTO_POLLO = 20000;
@@ -71,14 +74,14 @@
 
   function configPorDefecto() {
     return {
-      version: 7,
+      version: 8,
       negocio: 'Punto Fresco',
       grupos: gruposPorDefecto(),
       locales: [
-        { id: 'mercado', nombre: 'Mercado', tipo: 'satelite', grupo: 'gm', activo: true, enviaA: ['principal', 'terminal'] },
-        { id: 'terminal', nombre: 'Terminal Pollo', tipo: 'satelite', grupo: 'g2', activo: true, enviaA: ['principal'] },
-        { id: 'mecato', nombre: 'Terminal Mecato', tipo: 'tienda', grupo: 'g2', activo: true, enviaA: [] },
-        { id: 'principal', nombre: 'Local Principal', tipo: 'principal', grupo: 'g1', activo: true, enviaA: [] },
+        { id: 'mercado', nombre: 'Mercado', tipo: 'satelite', grupo: 'gm', activo: true, enviaA: ['principal', 'terminal'], color: COLORES.mercado },
+        { id: 'terminal', nombre: 'Terminal Pollo', tipo: 'satelite', grupo: 'g2', activo: true, enviaA: ['principal'], color: COLORES.terminal },
+        { id: 'mecato', nombre: 'Terminal Mecato', tipo: 'tienda', grupo: 'g2', activo: true, enviaA: [], color: COLORES.mecato },
+        { id: 'principal', nombre: 'Local Principal', tipo: 'principal', grupo: 'g1', activo: true, enviaA: [], color: COLORES.principal },
       ],
       precios: {
         principal: { pollos: PRECIOS_POLLO.slice(), precioPromedio: PRECIO_PROMEDIO, adicionales: clonar(ADIC_PRINCIPAL), partido: clonar(PARTIDO_PRINCIPAL), cobroPartido: 4000, costoPollo: COSTO_POLLO },
@@ -88,7 +91,9 @@
       },
       billetes: BILLETES.slice(),
       monedas: MONEDAS.slice(),
-      conceptosFueraCaja: ['Nequi', 'Nequi', 'Fiado', 'Irma', 'Otros', 'Otros'],
+      conceptosFueraCaja: ['Nequi', 'Nequi', 'Nequi', 'Nequi', 'Nequi', 'Fiado', 'Irma', 'Otros', 'Otros'],
+      // Color de fondo de la pestaña del cierre definitivo (cada local tiene el suyo en locales[].color).
+      colorCierre: '#eef0f4',
       // Gastos fijos mensuales (para la ganancia). Terminal y Mecato comparten los gastos del Grupo 2.
       unidadesGasto: unidadesGastoPorDefecto(),
       conceptosGasto: CONCEPTOS_GASTO.slice(),
@@ -116,7 +121,7 @@
       return {
         tipo: 'tienda',
         ventas: [], // { producto, cantidad, valor } — valor es el total de la línea, como se anota en la hoja
-        fueraCaja: [{ concepto: 'Nequi', valor: null }, { concepto: 'Fiado', valor: null }, { concepto: 'Irma', valor: null }],
+        fueraCaja: [...Array(NEQUI_FIJOS)].map(() => ({ concepto: 'Nequi', valor: null })).concat([{ concepto: 'Fiado', valor: null }, { concepto: 'Irma', valor: null }]),
         adicionalCaja: [{ concepto: 'Otros', valor: null }],
         arqueo: arqueoVacio(config),
         costos: [],
@@ -164,6 +169,15 @@
       const i = datos.fueraCaja.findIndex((x) => /^otro/i.test(String(x.concepto || '')));
       datos.fueraCaja.splice(i >= 0 ? i : datos.fueraCaja.length, 0, { concepto: 'Irma', valor: null });
     }
+    // Al menos 5 casillas de Nequi (se agregan vacías antes de "Fiado").
+    if (Array.isArray(datos.fueraCaja)) {
+      const nequis = datos.fueraCaja.filter((x) => /^nequi/i.test(String(x.concepto || '').trim())).length;
+      if (nequis < NEQUI_FIJOS) {
+        let i = datos.fueraCaja.map((x) => /^nequi/i.test(String(x.concepto || '').trim())).lastIndexOf(true) + 1;
+        if (i === 0) i = 0;
+        datos.fueraCaja.splice(i, 0, ...[...Array(NEQUI_FIJOS - nequis)].map(() => ({ concepto: 'Nequi', valor: null })));
+      }
+    }
     if (datos.tipo === 'tienda') return datos;
     if (!Array.isArray(datos.envios)) {
       datos.envios = enviosVacios(config, local);
@@ -191,5 +205,5 @@
     };
   }
 
-  return { esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
+  return { NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
 });

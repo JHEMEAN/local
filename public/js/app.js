@@ -31,6 +31,7 @@ const vistas = {
 };
 app.ir = function ir(vista) {
   app.vista = vista;
+  if (vista !== 'cuentas') colorDeFondo(null);
   for (const b of $$('.pestanas button')) { b.classList.toggle('activa', b.dataset.vista === vista); b.setAttribute('aria-selected', b.dataset.vista === vista); }
   window.scrollTo(0, 0);
   vistas[vista]();
@@ -79,7 +80,7 @@ function mostrarCuentas() {
         const c = app.dia.cuentas[l.id];
         const pend = window.Calculos.pendientes(c.datos);
         const est = app.sucio.has(l.id) ? ['sin-guardar', 'Cambios sin guardar'] : !c.guardada ? ['vacia', 'Sin registrar'] : pend.length ? ['incompleta', `Faltan: ${pend.join(', ')}`] : ['completa', 'Completa'];
-        return el('button.local-tab' + (l.id === app.local ? '.activa' : ''), { type: 'button', title: est[1], onclick: () => { app.local = l.id; mostrarCuentas(); } },
+        return el('button.local-tab' + (l.id === app.local ? '.activa' : ''), { type: 'button', title: est[1], style: { '--tab-color': l.color || '#ffffff' }, onclick: () => { app.local = l.id; mostrarCuentas(); } },
           el('span.punto-estado.' + est[0]), l.nombre, app.revision[l.id] ? el('span.mini-ia', { title: 'En revisión de escaneo' }, icono('ia')) : null);
       }));
   });
@@ -96,11 +97,12 @@ function mostrarCuentas() {
         el('button.btn', { type: 'button', onclick: subirFoto }, icono('subir'), 'Subir foto'),
         el('button.btn.btn-amarillo', { type: 'button', onclick: abrirConexion }, icono('camara'), 'Escanear con el celular'))),
     el('div.tabs-locales', grupos,
-      el('div.grupo-locales', el('button.local-tab.tab-cierre' + (app.local === CIERRE ? '.activa' : ''), { type: 'button', onclick: () => { app.local = CIERRE; mostrarCuentas(); } }, icono('check'), 'Cierre definitivo'))),
+      el('div.grupo-locales', el('button.local-tab.tab-cierre' + (app.local === CIERRE ? '.activa' : ''), { type: 'button', style: { '--tab-color': app.config.colorCierre || '#eef0f4' }, onclick: () => { app.local = CIERRE; mostrarCuentas(); } }, icono('check'), 'Cierre definitivo'))),
     notasDelDia().length ? el('div.notas-dia', notasDelDia().map((n) => el('div.nota-linea' + (n.hecho ? '.hecha' : ''), icono('nota'), el('span', n.local ? `${app.nombreLocal(n.local)}: ` : '', n.texto)))) : null,
     el('div.cuerpo-cuenta', form, panel),
     el('div.grupos-totales', { id: 'grupos-totales' })));
 
+  colorDeFondo(app.local === CIERRE ? (app.config.colorCierre || '#eef0f4') : ((app.config.locales.find((l) => l.id === app.local) || {}).color || null));
   if (app.local === CIERRE) {
     form.parentNode.replaceWith(vistaCierre());
     return;
@@ -175,6 +177,13 @@ function vistaCierre() {
           el('td.num', `${(g.billetes[20000] || 0)} + ${(g.billetes[10000] || 0)} · ${pesos(g.b20y10)}`),
           el('td.num', pesos(g.efectivo)), el('td.num', pesos(g.nequi)), el('td.num', pesos(g.fiado)), el('td.num', pesos(g.irma)), el('td.num', pesos(g.venta)), el('td.num', el('span.' + (g.faltaSobra < 0 ? 'neg' : 'pos'), pesosSigno(g.faltaSobra)))))),
         el('tfoot', el('tr', el('td', 'Total'), el('td.num', pesos(k.altos)), el('td.num', pesos(k.bajos)), el('td.num', pesos(k.efectivo)), el('td.num', pesos(k.nequi)), el('td.num', pesos(k.fiado)), el('td.num', pesos(k.irma)), el('td.num', pesos(k.venta)), el('td.num', pesosSigno(k.faltaSobra))))))));
+}
+
+/** Pinta el fondo de la página con el color de la pestaña abierta (para identificarla de un vistazo). */
+function colorDeFondo(color) {
+  if (color) document.body.style.setProperty('--fondo-pestana', color);
+  else document.body.style.removeProperty('--fondo-pestana');
+  document.body.classList.toggle('con-color', !!color);
 }
 
 function notasDelDia() { return (app.dia && app.dia.notas) || []; }
