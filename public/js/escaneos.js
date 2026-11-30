@@ -25,6 +25,14 @@ const ETIQUETAS = {
   error: ['No se pudo leer', 'alerta', 'error'], sin_conexion: ['Esperando internet', 'wifi', 'gris'], sin_clave: ['Falta clave de la API', 'candado', 'gris'],
 };
 
+// Precio aproximado de Claude Sonnet 5.5 (USD por millón de tokens). Verificar en platform.claude.com → Usage.
+const PRECIO = { entrada: 2, salida: 10, cacheEscritura: 2.5, cacheLectura: 0.1 };
+function costo(u) {
+  const usd = ((u.input_tokens || 0) * PRECIO.entrada + (u.output_tokens || 0) * PRECIO.salida + (u.cache_creation_input_tokens || 0) * PRECIO.cacheEscritura + (u.cache_read_input_tokens || 0) * PRECIO.cacheLectura) / 1e6;
+  const entrada = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+  return `Tokens: ${entrada.toLocaleString('es-CO')} de entrada · ${(u.output_tokens || 0).toLocaleString('es-CO')} de salida · ≈ US$ ${usd.toLocaleString('es-CO', { maximumFractionDigits: 4 })}`;
+}
+
 export function refrescar(app) {
   if (!contenedor || !contenedor.isConnected) return;
   const lista = app.escaneos;
@@ -40,7 +48,8 @@ export function refrescar(app) {
         el('strong', e.local ? app.nombreLocal(e.local) : 'Local sin definir'),
         el('span.ayuda', fechaLarga(e.fecha), ' · recibida ', new Date(e.creado).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })),
         el('span.estado-esc.' + color, icono(ic), txt),
-        e.error && !e.aplicado ? el('span.ayuda.error-txt', e.error) : null),
+        e.error && !e.aplicado ? el('span.ayuda.error-txt', e.error) : null,
+        e.uso && !e.uso.simulado ? el('span.ayuda.uso', costo(e.uso)) : null),
       el('div.esc-acciones',
         e.estado === 'listo' ? el('button.btn' + (e.aplicado ? '' : '.btn-rojo'), { type: 'button', onclick: () => app.revisarEscaneo(e.id) }, icono('ojo'), e.aplicado ? 'Volver a cargar' : 'Revisar') : null,
         ['error', 'sin_conexion'].includes(e.estado) ? el('button.btn', { type: 'button', onclick: async () => { await api(`/escaneos/${e.id}/reintentar`, { method: 'POST' }); app.actualizarContador(); } }, icono('recargar'), 'Reintentar') : null,

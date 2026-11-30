@@ -225,7 +225,7 @@ async function procesarCola() {
           reintento = setTimeout(procesarCola, 60 * 1000);
           break;
         }
-        db.ejecutar("UPDATE escaneos SET estado = 'error', error = ? WHERE id = ?", [String(err.message || err), e.id]);
+        db.ejecutar("UPDATE escaneos SET estado = 'error', error = ? WHERE id = ?", [claude.mensajeError(err), e.id]);
         console.error('Error leyendo escaneo', e.id, err.message);
       }
       avisarEscaneo(e.id);
@@ -329,6 +329,11 @@ async function iniciar(opciones = {}) {
     db.ejecutar("UPDATE escaneos SET estado = 'pendiente' WHERE estado = 'sin_clave'");
     setImmediate(procesarCola);
     res.json({ ok: true, claveFin: clave.slice(-4) });
+  });
+
+  api.post('/clave/probar', async (req, res) => {
+    try { res.json(await claude.probarClave()); }
+    catch (e) { res.status(400).json({ error: claude.esErrorDeConexion(e) ? 'Sin conexión con la API de Claude. Revisa el internet del PC.' : claude.mensajeError(e) }); }
   });
 
   let ipElegida = null;

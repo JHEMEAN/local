@@ -45,6 +45,12 @@ export async function mostrar(v, app) {
           const inp = e.target.querySelector('input');
           try { await api('/clave', { method: 'POST', body: { clave: inp.value } }); aviso('Clave guardada en el PC. Se procesan las fotos en cola.', 'ok'); mostrar(v, app); } catch (er) { aviso(er.message, 'error'); }
         } }, el('input.c.texto', { type: 'password', placeholder: 'sk-ant-…', autocomplete: 'off', 'aria-label': 'Clave de la API' }), el('button.btn', { type: 'submit' }, icono('candado'), app.estado.clave ? 'Cambiar clave' : 'Guardar clave')),
+        app.estado.clave ? el('div.fila-acciones', el('button.btn', { type: 'button', onclick: async (ev) => {
+          const b = ev.currentTarget; b.disabled = true;
+          try { const r = await api('/clave/probar', { method: 'POST' }); aviso(`La clave funciona con ${r.modelo}. El prompt fijo ocupa ${r.tokensPrompt} tokens.`, 'ok', { duracion: 7000 }); }
+          catch (er) { aviso(er.message, 'error', { duracion: 9000 }); }
+          finally { b.disabled = false; }
+        } }, icono('check'), 'Probar clave'), el('span.ayuda', 'Verifica la clave y el modelo sin gastar saldo.')) : null,
         el('p.ayuda', 'La clave se guarda solo en este PC (archivo .env) y nunca se envía al celular.')),
 
       el('section.tarjeta',

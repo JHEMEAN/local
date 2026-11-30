@@ -160,6 +160,25 @@ async function contarTokens(rutaImagen, local, precios) {
   return r.input_tokens;
 }
 
+/** Verifica la clave y el modelo con el conteo de tokens (no consume saldo). */
+async function probarClave() {
+  const client = obtenerCliente();
+  if (!client) throw new Error('No hay clave configurada.');
+  const r = await client.messages.countTokens({ model: MODELO, system: SISTEMA, messages: [{ role: 'user', content: 'Prueba de conexión' }] });
+  return { ok: true, modelo: MODELO, tokensPrompt: r.input_tokens };
+}
+
+/** Traduce los errores de la API a un mensaje claro para el local. */
+function mensajeError(e) {
+  const texto = String((e && e.message) || e);
+  if (e instanceof Anthropic.AuthenticationError || (e && e.status === 401)) return 'La clave de la API no es válida o fue borrada. Revísala en Configuración.';
+  if (e instanceof Anthropic.PermissionDeniedError || (e && e.status === 403)) return 'La clave no tiene permiso para usar este modelo. Revisa la cuenta en platform.claude.com.';
+  if (/credit balance|billing|saldo/i.test(texto)) return 'Se acabó el saldo de la API. Recarga en platform.claude.com → Billing y luego toca "Reintentar".';
+  if (e instanceof Anthropic.NotFoundError || (e && e.status === 404)) return `El modelo "${MODELO}" no está disponible para esta cuenta.`;
+  if (e && e.status === 413) return 'La foto es demasiado grande para la API.';
+  return texto;
+}
+
 const esErrorDeConexion = (e) => e instanceof Anthropic.APIConnectionError || e instanceof Anthropic.APIConnectionTimeoutError || e instanceof Anthropic.InternalServerError || e instanceof Anthropic.RateLimitError || (e && e.status === 529);
 
-module.exports = { leerHoja, contarTokens, esErrorDeConexion, hayClave: () => !!process.env.ANTHROPIC_API_KEY || !!process.env.PF_SIMULAR_IA, MODELO, ESQUEMA };
+module.exports = { leerHoja, contarTokens, probarClave, esErrorDeConexion, mensajeError, hayClave: () => !!process.env.ANTHROPIC_API_KEY || !!process.env.PF_SIMULAR_IA, MODELO, ESQUEMA };
