@@ -27,23 +27,23 @@
   const ADIC_PRINCIPAL = [
     p('Para partir', 21000), p('Medios pierna', 9000), p('Menudencias', 2000), p('Pechugas', 12000),
     p('Medios a lo largo', 12000), p('Alas', 3000), p('Pechugas con alas', 15000),
-    p('Trucha', 22000, { compra: 20000 }), p('Bagre', 14000, { compra: 12000 }), p('Cabezas de pescado', 7000, { compra: 4000 }), p('Tilapia', 16000), p('Cachama', 15000),
+    p('Trucha', 22000, { compra: 20000 }), p('Bagre', 12000, { compra: 10000 }), p('Cabezas de pescado', 8000, { compra: 4500 }), p('Tilapia', 16000), p('Cachama', 15000),
   ];
   const PARTIDO_PRINCIPAL = [
     p('Medios pernil de 9', 9000), p('Medios pernil de 10', 10000, { alias: ['piernas', 'medios de pernil'] }), p('Cuartos', 5000), p('Medios a lo largo', 12000),
     p('Pechugas de 11', 11000), p('Pechugas de 12', 12000, { alias: ['pechugas'] }), p('Alas', 3000), p('Menudencias', 2000),
-    p('Bandejas', 8000), p('Trucha', 22000, { compra: 20000 }), p('Bagre', 14000, { compra: 12000 }), p('Cabezas de pescado', 7000, { compra: 4000 }),
+    p('Bandejas', 8000), p('Trucha', 22000, { compra: 20000 }), p('Bagre', 12000, { compra: 10000 }), p('Cabezas de pescado', 8000, { compra: 4500 }),
     p('Para partir', 21000), p('Tilapia', 16000), p('Cachama', 15000),
   ];
   const ADIC_SATELITE = [
     p('Para partir', 21000), p('Menudencias', 2000), p('Pechugas', 12000), p('Alas', 3000), p('Pechugas con alas', 15000),
-    p('Trucha', 22000, { especial: true, compra: 20000 }), p('Bagre', 14000, { especial: true, compra: 12000 }), p('Cabezas de pescado', 7000, { especial: true, compra: 4000 }),
+    p('Trucha', 22000, { especial: true, compra: 20000 }), p('Bagre', 12000, { especial: true, compra: 10000 }), p('Cabezas de pescado', 8000, { especial: true, compra: 4500 }),
   ];
   const PARTIDO_SATELITE = [
     p('Medios pernil de 9', 9000), p('Medios pernil de 10', 10000, { alias: ['piernas', 'medios de pernil'] }), p('Cuartos', 5000),
     p('Medios a lo largo de 11', 11000), p('Medios a lo largo de 12', 12000),
     p('Pechugas de 11', 11000), p('Pechugas de 12', 12000, { alias: ['pechugas'] }), p('Alas', 3000), p('Menudencias', 2000),
-    p('Bandejas', 7000, { especial: true }), p('Bagre', 14000, { compra: 12000 }), p('Trucha', 22000, { compra: 20000 }),
+    p('Bandejas', 7000, { especial: true }), p('Bagre', 12000, { compra: 10000 }), p('Trucha', 22000, { compra: 20000 }),
   ];
 
   // Sector pescado: se lleva como parte del local, pero con su propia cuenta y ganancia.
@@ -60,7 +60,8 @@
   // Costo promedio de cada pollo entero que llega a los locales. El partido sale de estos pollos
   // (al partirlo se gana el cobro por partir, 4.000), por eso el partido y las piezas no llevan precio de compra.
   const COSTO_POLLO = 20000;
-  const COMPRA_PESCADO = { trucha: 20000, bagre: 12000, cabeza: 4000 };
+  const COMPRA_PESCADO = { trucha: 20000, bagre: 10000, cabeza: 4500 };
+  const VENTA_PESCADO = { bagre: 12000, cabeza: 8000 };
   // Gastos fijos: mismas unidades que los grupos (Terminal Pollo y Terminal Mecato comparten).
   const unidadesGastoPorDefecto = () => [
     { id: 'mercado', nombre: 'Mercado', locales: ['mercado'] },
@@ -76,7 +77,7 @@
 
   function configPorDefecto() {
     return {
-      version: 11,
+      version: 12,
       negocio: 'Punto Fresco',
       grupos: gruposPorDefecto(),
       locales: [
@@ -279,5 +280,5 @@
     };
   }
 
-  return { sincronizarConConfig, conceptosCaja, NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
+  return { VENTA_PESCADO, sincronizarConConfig, conceptosCaja, NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
 });

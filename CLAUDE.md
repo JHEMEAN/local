@@ -88,7 +88,7 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Al abrir una cuenta, `Plantillas.sincronizarConConfig` aplica la Configuración actual a lo que NO tiene cantidad (precios, productos nuevos o quitados, precios de pollo, cobro por partir, precio promedio, casillas de caja nuevas). Lo que ya tiene cantidad conserva el precio de ese día.
 - Precios (v5): pechugas 12.000, pechugas con alas 15.000, bagre 14.000. Sobra partido (v11): solo "Pechugas de 11" (11.000) y "Pechugas de 12" (12.000); "pechugas" sin tamaño = la de 12. Si la hoja trae otro precio escrito, el escáner usa ese.
 - Dinero adicional: la casilla fija se llama "Pago de fiado" (antes "Abono de fiado").
-- Compra del pescado por kilo (v6): trucha 20.000, bagre 12.000, cabezas 4.000.
+- Pescado por kilo (v12): trucha compra 20.000 / venta 22.000; bagre compra 10.000 / venta 12.000; cabezas compra 4.500 / venta 8.000.
 
 ## Costo del pollo (v6)
 - Cada pollo entero que llega a los locales cuesta en promedio 20.000 (`precios[local].costoPollo`).

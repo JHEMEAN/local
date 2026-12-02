@@ -74,6 +74,18 @@ function leerConfig() {
     c.version = 9;
     guardarConfig(c);
   }
+  if ((c.version || 1) < 12) {
+    // v12: bagre compra 10.000 y venta 12.000; cabezas de pescado compra 4.500 y venta 8.000 (en todos los locales)
+    for (const pr of Object.values(c.precios || {})) {
+      for (const x of [...(pr.adicionales || []), ...(pr.partido || [])]) {
+        const k = String(x.nombre || '').toLowerCase();
+        if (k.startsWith('bagre')) { x.compra = 10000; x.precio = 12000; }
+        else if (k.startsWith('cabeza')) { x.compra = 4500; x.precio = 8000; }
+      }
+    }
+    c.version = 12;
+    guardarConfig(c);
+  }
   if ((c.version || 1) < 11) {
     // v11: en la sobra partido solo quedan "Pechugas de 11" (11.000) y "Pechugas de 12" (12.000).
     // La que se llamaba "Pechugas de 10" valía 12.000: pasa a ser la de 12.

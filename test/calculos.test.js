@@ -61,7 +61,8 @@ test('Local Principal: venta 2.357.000 y sobran 66.000', () => {
   c.sobraEnteros.promedioCantidad = 6;
   const sp = { 'Medios pernil de 10': 1, Cuartos: 1, Alas: 1, Menudencias: 3, Bandejas: 4, Trucha: 9, Bagre: 4, 'Cabezas de pescado': 2 };
   for (const [k, v] of Object.entries(sp)) prod(c.sobraPartido, k).cantidad = v;
-  prod(c.sobraPartido, 'Bagre').precio = 15000; // precio del Excel de ejemplo (hoy la configuración lo tiene en 14.000)
+  prod(c.sobraPartido, 'Bagre').precio = 15000; // precios del Excel de ejemplo (hoy la configuración tiene otros)
+  prod(c.sobraPartido, 'Cabezas de pescado').precio = 7000;
   c.fueraCaja[0].valor = 22000; c.fueraCaja[2].valor = 60000; c.fueraCaja[3].valor = 40000; c.fueraCaja[4].valor = 200000;
   contar(c.arqueo, { 100000: 2, 50000: 32, 20000: 6, 10000: 6, 5000: 15, 2000: 23 });
   const r = C.calcular(c);
@@ -306,7 +307,7 @@ test('Pollos vendidos del período: quedaron ayer + entregados + recibidos − s
   // en total: 1 que había + 60 entregados − 2 que quedan en el Mercado − 4 en el Terminal = 55
   assert.strictEqual(v.mercado + v.terminal, 1 + 60 - 2 - 4);
   assert.strictEqual(config.precios.mercado.costoPollo, 20000);
-  assert.strictEqual(prod(config.precios.principal.adicionales, 'Bagre').compra, 12000);
+  assert.strictEqual(prod(config.precios.principal.adicionales, 'Bagre').compra, 10000);
 });
 
 test('Cierre: venta de los 3 grupos, Nequi, fiado, Irma y su suma; "Irma" es casilla fija', () => {
@@ -391,19 +392,19 @@ test('Ganancia del Mercado: el costo usa los precios de compra de Configuración
   tr.cantidad = 3; tr.compra = null; // cuenta creada cuando aún no había precio de compra
   const bg = prod(c.adicionales, 'Bagre');
   bg.cantidad = 2; bg.compra = null;
-  const precios = config.precios.mercado; // trucha 20.000 y bagre 12.000 por kilo
+  const precios = config.precios.mercado; // compra: trucha 20.000 y bagre 10.000 por kilo
   const co = C.costoEstimado(c, precios);
-  assert.strictEqual(co.total, 3 * 20000 + 2 * 12000);
+  assert.strictEqual(co.total, 3 * 20000 + 2 * 10000);
   assert.ok(co.cubierto);
   const r = C.calcular(c, precios);
-  assert.strictEqual(r.pescado.costo, 84000);
-  assert.strictEqual(r.pescado.ganancia, r.pescado.venta - 84000);
+  assert.strictEqual(r.pescado.costo, 80000);
+  assert.strictEqual(r.pescado.ganancia, r.pescado.venta - 80000);
   // con factura, el costo de ese pescado es la factura (no se cuenta dos veces)
   c.facturasPescado = [{ pescado: 'Trucha', valor: 70000 }];
-  assert.strictEqual(C.costoEstimado(c, precios).total, 70000 + 2 * 12000);
+  assert.strictEqual(C.costoEstimado(c, precios).total, 70000 + 2 * 10000);
   // en el análisis también
   const a = C.analizar([{ local: 'mercado', fecha: '2026-12-01', datos: c }], config);
-  assert.strictEqual(a.porLocal.find((l) => l.id === 'mercado').costo, 70000 + 24000);
+  assert.strictEqual(a.porLocal.find((l) => l.id === 'mercado').costo, 70000 + 20000);
 });
 
 test('Cambios de Configuración llegan a la cuenta ya creada: filas sin cantidad toman el precio nuevo, las llenas no cambian', () => {
@@ -425,4 +426,19 @@ test('Cambios de Configuración llegan a la cuenta ya creada: filas sin cantidad
   assert.strictEqual(c.partidos.cobro, 5000);
   assert.ok(c.entregados.filas.some((f) => f.precio === 36000));
   assert.strictEqual(prod(c.adicionales, 'Trucha').compra, 20000);
+});
+
+test('Precios del pescado: bagre compra 10.000 / venta 12.000; cabezas compra 4.500 / venta 8.000', () => {
+  for (const id of ['mercado', 'terminal', 'principal']) {
+    for (const lista of ['adicionales', 'partido']) {
+      const b = prod(config.precios[id][lista], 'Bagre');
+      if (b) assert.deepStrictEqual([b.precio, b.compra], [12000, 10000], `${id} ${lista} bagre`);
+      const k = prod(config.precios[id][lista], 'Cabezas de pescado');
+      if (k) assert.deepStrictEqual([k.precio, k.compra], [8000, 4500], `${id} ${lista} cabezas`);
+    }
+  }
+  // una factura de cabezas de 45.000 son 10 kilos
+  const c = P.cuentaVacia(config, local('principal'));
+  c.facturasPescado = [{ pescado: 'Cabezas de pescado', valor: 45000 }];
+  assert.strictEqual(C.calcular(c, config.precios.principal).pescado.facturas[0].kilos, 10);
 });
