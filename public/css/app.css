@@ -176,6 +176,7 @@ body.con-color .barra { box-shadow: 0 1px 0 rgba(0, 0, 0, .03); }
 .cierre-total { display: grid; gap: 6px; align-content: start; border-top: 3px solid var(--rojo); }
 .cierre-total .cifra { font-size: 32px; }
 details.detalle { margin-top: 12px; }
+.desglose-venta { display: block; font-size: 11.5px; color: var(--texto-2); font-weight: 400; }
 details.detalle summary { cursor: pointer; color: var(--rojo); font-weight: 600; padding: 4px 0; }
 .cierre-sub { display: flex; justify-content: space-between; align-items: baseline; padding-top: 8px; border-top: 1px solid var(--borde); }
 .cierre-sub .etq { margin: 0; }

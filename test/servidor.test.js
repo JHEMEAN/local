@@ -82,3 +82,24 @@ test('Todo lo que se guarda sigue ahí después de reiniciar la app (cuenta, con
     assert.ok(!fs.existsSync(path.join(process.env.PF_DATOS, 'puntofresco.sqlite.tmp')));
   } finally { await srv.cerrar(); }
 });
+
+test('Análisis: el mes usa los gastos por defecto (ganancia neta); la semana no resta gastos (ganancia bruta)', async () => {
+  const { iniciar } = require('../server/index.js');
+  const srv = await iniciar({ puerto: 3397 });
+  try {
+    const j = async (r) => (await fetch('http://127.0.0.1:3397' + r)).json();
+    const mes = await j('/api/analisis?desde=2027-01-01&hasta=2027-01-31&modo=mes');
+    assert.strictEqual(mes.mensual, true);
+    const u = (id) => mes.gananciaPorUnidad.find((x) => x.unidad === id);
+    // Mercado y Principal no tienen gastos guardados: usan los valores por defecto
+    assert.ok(u('mercado').porDefecto && u('principal').porDefecto);
+    assert.strictEqual(u('mercado').total, 1090000);
+    assert.strictEqual(u('principal').total, 1850000);
+    // el Terminal tiene gastos guardados en diciembre (otra prueba): enero copia el último mes guardado
+    assert.strictEqual(u('g2').total, 980000);
+    assert.ok(u('g2').estimado && !u('g2').porDefecto);
+    const sem = await j('/api/analisis?desde=2027-01-04&hasta=2027-01-10&modo=semana');
+    assert.strictEqual(sem.mensual, false);
+    assert.strictEqual(sem.gastos, 0);
+  } finally { await srv.cerrar(); }
+});

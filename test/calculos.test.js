@@ -442,3 +442,33 @@ test('Precios del pescado: bagre compra 10.000 / venta 12.000; cabezas compra 4.
   c.facturasPescado = [{ pescado: 'Cabezas de pescado', valor: 45000 }];
   assert.strictEqual(C.calcular(c, config.precios.principal).pescado.facturas[0].kilos, 10);
 });
+
+test('Gastos fijos mensuales por defecto de cada local', () => {
+  const tot = (u) => config.gastosPorDefecto[u].reduce((t, x) => t + x.valor, 0);
+  assert.strictEqual(tot('mercado'), 140000 + 600000 + 200000 + 150000);
+  assert.strictEqual(tot('g2'), 600000 + 500000 + 100000 + 150000);
+  assert.strictEqual(tot('principal'), 800000 + 500000 + 350000 + 200000);
+});
+
+test('Ganancia neta mensual: Principal suma pollo + pescado, Terminal suma pollo + mecato', () => {
+  const pr = P.cuentaVacia(config, local('principal'));
+  fila(pr.entregados.filas, 23000).cantidad = 10;
+  prod(pr.adicionales, 'Trucha').cantidad = 5; // pescado: 5 × 22.000, costo 5 × 20.000
+  const te = P.cuentaVacia(config, local('terminal'));
+  fila(te.entregados.filas, 24000).cantidad = 4;
+  const me = P.cuentaVacia(config, local('mecato'));
+  me.ventas = [{ producto: 'Agua', cantidad: 2, valor: 5000 }];
+  const cuentas = [{ local: 'principal', fecha: '2026-12-01', datos: pr }, { local: 'terminal', fecha: '2026-12-01', datos: te }, { local: 'mecato', fecha: '2026-12-01', datos: me }];
+  const gastos = config.unidadesGasto.map((u) => ({ unidad: u.id, nombre: u.nombre, locales: u.locales, total: config.gastosPorDefecto[u.id].reduce((t, x) => t + x.valor, 0), items: config.gastosPorDefecto[u.id] }));
+  const a = C.conGastos(C.analizar(cuentas, config), gastos);
+  const P1 = a.gananciaPorUnidad.find((u) => u.unidad === 'principal');
+  assert.strictEqual(P1.ventaPollo, 230000);
+  assert.strictEqual(P1.ventaPescado, 110000);
+  assert.strictEqual(P1.costoPollo, 10 * 20000);
+  assert.strictEqual(P1.costoPescado, 5 * 20000);
+  assert.strictEqual(P1.ganancia, 230000 + 110000 - 200000 - 100000 - 1850000);
+  const T = a.gananciaPorUnidad.find((u) => u.unidad === 'g2');
+  assert.strictEqual(T.ventaPollo, 96000);
+  assert.strictEqual(T.ventaMecato, 5000);
+  assert.strictEqual(T.ganancia, 96000 + 5000 - 4 * 20000 - 1350000);
+});

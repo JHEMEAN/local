@@ -74,6 +74,12 @@ function leerConfig() {
     c.version = 9;
     guardarConfig(c);
   }
+  if ((c.version || 1) < 13) {
+    // v13: gastos fijos mensuales por defecto de cada local
+    if (!c.gastosPorDefecto) c.gastosPorDefecto = Plantillas.gastosPorDefecto();
+    c.version = 13;
+    guardarConfig(c);
+  }
   if ((c.version || 1) < 12) {
     // v12: bagre compra 10.000 y venta 12.000; cabezas de pescado compra 4.500 y venta 8.000 (en todos los locales)
     for (const pr of Object.values(c.precios || {})) {
@@ -301,6 +307,8 @@ function gastosDe(mes, unidad, config) {
   if (f) return { items: json(f.items, []), guardado: true, actualizado: f.actualizado };
   const prev = db.uno('SELECT mes, items FROM gastos WHERE unidad = ? AND mes < ? ORDER BY mes DESC LIMIT 1', [unidad, mes]);
   if (prev) return { items: json(prev.items, []), guardado: false, copiadoDe: prev.mes };
+  const def = (config.gastosPorDefecto || {})[unidad];
+  if (def && def.length) return { items: def.map((x) => ({ ...x })), guardado: false, porDefecto: true };
   return { items: (config.conceptosGasto || []).map((c) => ({ concepto: c, valor: null })), guardado: false, vacio: true };
 }
 /** Gastos de cada unidad prorrateados al período (los días del período dentro de cada mes / días del mes). */
@@ -317,7 +325,7 @@ function gastosDelPeriodo(desde, hasta, config) {
       const dias = Math.round((new Date(fin + 'T12:00:00') - new Date(ini + 'T12:00:00')) / 864e5) + 1;
       const parte = dias / diasDelMes(mes);
       const g = gastosDe(mes, u.id, config);
-      if (!g.guardado) estimado = true;
+      if (!g.guardado && !g.porDefecto) estimado = true;
       if (g.vacio) vacio = true;
       for (const it of g.items) {
         const v = (typeof it.valor === 'number' ? it.valor : 0) * parte;
@@ -325,7 +333,7 @@ function gastosDelPeriodo(desde, hasta, config) {
         items[it.concepto] = (items[it.concepto] || 0) + v;
       }
     }
-    return { unidad: u.id, nombre: u.nombre, locales: u.locales, total: Math.round(total), items: Object.entries(items).map(([concepto, valor]) => ({ concepto, valor: Math.round(valor) })), estimado, vacio };
+    return { unidad: u.id, nombre: u.nombre, locales: u.locales, total: Math.round(total), items: Object.entries(items).map(([concepto, valor]) => ({ concepto, valor: Math.round(valor) })), estimado, vacio, porDefecto: meses.every((mes) => gastosDe(mes, u.id, config).porDefecto) };
   });
 }
 
@@ -624,7 +632,10 @@ async function iniciar(opciones = {}) {
       if (prev) pollosPrevios[l.id] = Calculos.inventarioPollos(Plantillas.normalizarCuenta(json(prev.datos), config, l));
     }
     const a = Calculos.analizar(cuentasDelPeriodo(desde, hasta, config), config, { pollosPrevios });
-    res.json({ desde, hasta, ...Calculos.conGastos(a, gastosDelPeriodo(desde, hasta, config)) });
+    // La ganancia NETA (con gastos fijos) es mensual: en la vista semanal se muestra la ganancia bruta, sin gastos.
+    const mensual = req.query.modo !== 'semana';
+    const gastos = gastosDelPeriodo(desde, hasta, config).map((g) => (mensual ? g : { ...g, total: 0, items: [], vacio: false, estimado: false }));
+    res.json({ desde, hasta, mensual, ...Calculos.conGastos(a, gastos) });
   });
 
   // gastos fijos mensuales por unidad (Principal, Mercado, Grupo 2)

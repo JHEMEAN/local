@@ -68,6 +68,12 @@
     { id: 'g2', nombre: 'Terminal (Pollo y Mecato)', locales: ['terminal', 'mecato'] },
     { id: 'principal', nombre: 'Local Principal', locales: ['principal'] },
   ];
+  const g = (concepto, valor) => ({ concepto, valor });
+  const gastosPorDefecto = () => ({
+    mercado: [g('Arriendo', 140000), g('Empleada', 600000), g('Servicios públicos', 200000), g('Otros', 150000)],
+    g2: [g('Empleada', 600000), g('Arriendo', 500000), g('Servicios públicos', 100000), g('Otros', 150000)],
+    principal: [g('Arriendo', 800000), g('Empleado', 500000), g('Servicios públicos', 350000), g('Otros', 200000)],
+  });
   // El orden de los grupos es el orden en que se muestran en la barra.
   const gruposPorDefecto = () => [
     { id: 'gm', nombre: 'Mercado' },
@@ -77,7 +83,7 @@
 
   function configPorDefecto() {
     return {
-      version: 12,
+      version: 13,
       negocio: 'Punto Fresco',
       grupos: gruposPorDefecto(),
       locales: [
@@ -101,6 +107,8 @@
       colorCierre: '#eef0f4',
       // Gastos fijos mensuales (para la ganancia). Terminal y Mecato comparten los gastos del Grupo 2.
       unidadesGasto: unidadesGastoPorDefecto(),
+      // Gastos fijos MENSUALES por defecto (se usan en cualquier mes que no tenga gastos guardados).
+      gastosPorDefecto: gastosPorDefecto(),
       conceptosGasto: CONCEPTOS_GASTO.slice(),
       // Lectura de fotos: "economico" = primero una versión liviana y solo si hay dudas se relee completa.
       lecturaIA: 'economico',
@@ -280,5 +288,5 @@
     };
   }
 
-  return { VENTA_PESCADO, sincronizarConConfig, conceptosCaja, NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
+  return { gastosPorDefecto, VENTA_PESCADO, sincronizarConConfig, conceptosCaja, NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
 });

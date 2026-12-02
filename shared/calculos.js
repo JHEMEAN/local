@@ -326,6 +326,7 @@
       L.dias++;
       diasConCierre.add(cu.fecha);
       if (r.pescado && r.pescado.hay) {
+        L.ventaPescado = (L.ventaPescado || 0) + r.pescado.venta; L.costoPescado = (L.costoPescado || 0) + r.pescado.costo;
         pez.venta += r.pescado.venta; pez.facturas += r.pescado.totalFacturas; pez.costo = (pez.costo || 0) + r.pescado.costo; pez.ganancia += r.pescado.ganancia;
         pez.traido += r.pescado.traido; pez.sobra += r.pescado.sobra;
         for (const t of r.pescado.tipos) {
@@ -441,7 +442,16 @@
       const ls = a.porLocal.filter((l) => (g.locales || []).includes(l.id));
       const venta = suma(ls, (l) => l.venta);
       const costo = suma(ls, (l) => l.costo);
-      return { ...g, venta, costo, ganancia: venta - costo - g.total };
+      // Ventas conjuntas por tipo: pollo, pescado (Principal) y mecato (Terminal).
+      const ventaMecato = suma(ls.filter((l) => l.tipo === 'tienda'), (l) => l.venta);
+      const ventaPescado = suma(ls, (l) => l.ventaPescado || 0);
+      const ventaPollo = venta - ventaMecato - ventaPescado;
+      const costoPollo = suma(ls, (l) => l.costoPollo || 0);
+      const costoPescado = suma(ls, (l) => l.costoPescado || 0);
+      return {
+        ...g, venta, ventaPollo, ventaPescado, ventaMecato, costo, costoPollo, costoPescado, costoOtros: costo - costoPollo - costoPescado,
+        gananciaBruta: venta - costo, ganancia: venta - costo - g.total,
+      };
     });
     const totalGastos = suma(gastos, (g) => g.total);
     return { ...a, gastosPorConcepto: Object.values(gastosPorConcepto).filter((x) => x.valor).sort((x, y) => y.valor - x.valor), gastos: totalGastos, ganancia: a.venta - a.costo - totalGastos, gananciaPorUnidad: porUnidad, gastosEstimados: gastos.some((g) => g.estimado), gastosFaltantes: gastos.some((g) => g.vacio) };

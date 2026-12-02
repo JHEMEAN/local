@@ -96,6 +96,8 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - El partido y las piezas NO llevan precio de compra: salen de esos pollos. El cobro por partir (4.000) es la ganancia adicional por pollo partido y ya está en la venta.
 
 ## Gastos fijos y ganancia
+- (v13) Gastos fijos MENSUALES por defecto (`config.gastosPorDefecto`, editables en Configuración): Mercado: arriendo 140k, empleada 600k, servicios 200k, otros 150k. Terminal: empleada 600k, arriendo 500k, servicios 100k, otros 150k. Principal: arriendo 800k, empleado 500k, servicios 350k, otros 200k. Un mes sin gastos guardados usa el último mes guardado o, si no hay, estos valores.
+- Ganancia NETA solo mensual (vista Mes): ventas − costo del pollo (vendidos × 20.000) − costo del pescado − otros costos − gastos fijos del mes. Principal = pollo + pescado; Terminal = pollo + mecato (mostrados por separado). La vista Semana muestra ganancia BRUTA (sin gastos, no prorratea).
 - Gastos MENSUALES por unidad: Local Principal, Mercado y Grupo 2 (Terminal + Mecato comparten). Base: Arriendo, Servicios públicos, Empleados; se pueden agregar más (`config.unidadesGasto`, `config.conceptosGasto`, tabla `gastos`).
 - Un mes sin gastos guardados usa los del último mes registrado (marcado "mes anterior").
 - Ganancia = ventas − costos registrados (precio de compra) − gastos fijos. En la vista semanal los gastos se prorratean por días.

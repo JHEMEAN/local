@@ -114,6 +114,21 @@ export async function mostrar(v, app) {
         ]),
 
       el('section.tarjeta',
+        el('div.tarjeta-cab', el('h2', 'Gastos fijos mensuales por defecto')),
+        el('p.ayuda', 'Se usan en cualquier mes que no tenga gastos guardados (Análisis → Gastos del mes). Valores mensuales.'),
+        el('div.gastos-grid', (cfg.unidadesGasto || []).map((u) => {
+          cfg.gastosPorDefecto = cfg.gastosPorDefecto || {};
+          const lista = cfg.gastosPorDefecto[u.id] || (cfg.gastosPorDefecto[u.id] = []);
+          return el('div.gasto-unidad',
+            el('div.gasto-cab', el('h3', u.nombre), el('strong', pesos(lista.reduce((t, x) => t + (Number(x.valor) || 0), 0)))),
+            el('div.tabla.t-concepto', lista.map((x, i) => el('div.fila',
+              txt(x, 'concepto', 'Concepto'),
+              num(x, 'valor', { etiqueta: `Valor de ${x.concepto}` }),
+              el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', onclick: () => { lista.splice(i, 1); marcar(); redibujar(); } }, icono('basura'))))),
+            el('button.btn.btn-texto', { type: 'button', onclick: () => { lista.push({ concepto: '', valor: null }); marcar(); redibujar(); } }, icono('mas'), 'Agregar gasto'));
+        }))),
+
+      el('section.tarjeta',
         el('div.tarjeta-cab', el('h2', 'Ahorro diario')),
         el('p.ayuda', 'Se separa del cierre definitivo de cada día con cuentas. No se resta de la ganancia.'),
         el('div.par',
