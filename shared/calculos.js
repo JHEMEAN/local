@@ -35,7 +35,7 @@
    * @param {object} c datos de la cuenta (ver Plantillas.cuentaVacia)
    * @returns {object} resumen con todos los valores calculados
    */
-  function calcular(c) {
+  function calcular(c, precios) {
     if (!c) return null;
     const arqueo = calcularArqueo(c.arqueo || { billetes: [], monedas: [], ventasDespues: [] });
     if (c.tipo === 'arqueo') {
@@ -97,7 +97,7 @@
     // Comparación con la "VENTA" anotada en la hoja: pollos enteros vendidos = entregados − sobrantes − partidos.
     const pollosVendidos = pollosEntregados - pollosSobrantes - pollosPartidos;
 
-    const pescado = calcularPescado(c);
+    const pescado = calcularPescado(c, precios);
 
     const venta = totalInicio - sobraTotal + cobroPartidos - llevadoOtros;
     const fueraCaja = suma(c.fueraCaja, (x) => x.valor);
@@ -133,38 +133,67 @@
    * Venta de pescado = sobró ayer (pescado) + traído hoy − sobra hoy. Ganancia = venta − facturas.
    * Kilos de cada factura = valor / precio por kilo (precio de compra si está configurado; si no, el de venta).
    */
-  function calcularPescado(c) {
+  /** Precio de compra de un producto: el de la fila del día si se escribió; si no, el de la configuración actual. */
+  function compraDe(x, precios, lista) {
+    if (tiene(x.compra) && x.compra > 0) return x.compra;
+    const conf = ((precios && precios[lista]) || []).find((y) => String(y.nombre).trim().toLowerCase() === String(x.nombre || '').trim().toLowerCase());
+    return conf && tiene(conf.compra) && conf.compra > 0 ? conf.compra : null;
+  }
+
+  /**
+   * Cuenta del pescado de un día. Es parte de la venta del local, pero se entrega su resultado aparte.
+   * Venta de pescado = sobró ayer (pescado) + traído hoy − sobra hoy.
+   * Costo de cada pescado: sus facturas del día; si no hay factura de ese pescado, precio de compra (configuración) × cantidad traída.
+   * Kilos de cada factura = valor / precio por kilo (precio de compra; si no hay, el de venta).
+   */
+  function calcularPescado(c, precios) {
     const tipos = {};
     const T = (nombre, precioKilo) => {
       const k = clavePescado(nombre);
-      const t = tipos[k] || (tipos[k] = { nombre, traido: 0, cantidadTraida: 0, sobra: 0, cantidadSobra: 0, facturas: 0, kilosFacturados: 0, precioKilo: null });
+      const t = tipos[k] || (tipos[k] = { nombre, traido: 0, cantidadTraida: 0, sobra: 0, cantidadSobra: 0, facturas: 0, kilosFacturados: 0, precioKilo: null, compra: null });
       if (precioKilo && !t.precioKilo) t.precioKilo = precioKilo;
       return t;
     };
     for (const x of c.adicionales || []) {
       if (!esPescado(x)) continue;
-      const t = T(x.nombre, x.compra || x.precio);
+      const compra = compraDe(x, precios, 'adicionales');
+      const t = T(x.nombre, compra || x.precio);
+      if (compra) { t.compra = compra; t.precioKilo = compra; }
       t.traido += n(x.precio) * n(x.cantidad); t.cantidadTraida += n(x.cantidad);
     }
     for (const x of c.sobraPartido || []) {
       if (!esPescado(x)) continue;
-      const t = T(x.nombre, x.compra || x.precio);
+      const compra = compraDe(x, precios, 'partido') || compraDe(x, precios, 'adicionales');
+      const t = T(x.nombre, compra || x.precio);
+      if (compra && !t.compra) { t.compra = compra; t.precioKilo = compra; }
       t.sobra += n(x.precio) * n(x.cantidad); t.cantidadSobra += n(x.cantidad);
     }
     const facturas = (c.facturasPescado || []).map((f) => {
       const t = T(f.pescado || 'Pescado');
+      if (!t.compra) {
+        const conf = compraDe({ nombre: f.pescado }, precios, 'adicionales');
+        if (conf) { t.compra = conf; t.precioKilo = conf; }
+      }
       const precioKilo = n(f.precioKilo) || t.precioKilo;
       const kilos = precioKilo ? n(f.valor) / precioKilo : null;
       t.facturas += n(f.valor);
       if (kilos) t.kilosFacturados += kilos;
       return { pescado: f.pescado, valor: n(f.valor), precioKilo, kilos };
     });
+    // Costo por pescado: factura si la hay; si no, compra × cantidad traída.
+    let sinCosto = false;
+    for (const t of Object.values(tipos)) {
+      if (t.facturas > 0) t.costo = t.facturas;
+      else if (t.compra && t.cantidadTraida) t.costo = t.compra * t.cantidadTraida;
+      else { t.costo = 0; if (t.cantidadTraida) sinCosto = true; }
+    }
     const traido = suma(Object.values(tipos), (t) => t.traido);
     const sobra = suma(Object.values(tipos), (t) => t.sobra);
     const totalFacturas = suma(facturas, (f) => f.valor);
+    const costo = suma(Object.values(tipos), (t) => t.costo);
     const ayer = n(c.pescadoAyer && c.pescadoAyer.valor);
     const venta = ayer + traido - sobra;
-    return { hay: traido > 0 || sobra > 0 || totalFacturas > 0 || ayer > 0, ayer, traido, sobra, venta, facturas, totalFacturas, ganancia: venta - totalFacturas, tipos: Object.values(tipos) };
+    return { hay: traido > 0 || sobra > 0 || totalFacturas > 0 || ayer > 0, ayer, traido, sobra, venta, facturas, totalFacturas, costo, sinCosto, ganancia: venta - costo, tipos: Object.values(tipos) };
   }
 
   // Cuentas guardadas antes de los envíos múltiples ("lleva" a un solo local).
@@ -212,12 +241,17 @@
    * El pollo NO va aquí: se costea por pollos vendidos en el período (ver pollosVendidosPorLocal).
    * El partido y las piezas no tienen precio de compra: salen de los mismos pollos enteros.
    */
-  function costoEstimado(c) {
+  function costoEstimado(c, precios) {
     if (!c || c.tipo === 'arqueo' || c.tipo === 'tienda') return { total: n(c && suma(c.costos, (x) => x.valor)), cubierto: true }; // la tienda no tiene costo de compra registrado (temporal)
-    const r = calcular(c);
-    let total = r.costos + (r.pescado ? r.pescado.totalFacturas : 0);
-    const cubierto = !(r.pescado && r.pescado.traido > 0 && r.pescado.totalFacturas === 0);
-    return { total: redondear(total), cubierto };
+    const r = calcular(c, precios);
+    let total = r.costos + (r.pescado ? r.pescado.costo : 0);
+    // Otros productos con precio de compra en la configuración (ej. especiales de temporada). El partido y las piezas no llevan.
+    for (const x of c.adicionales || []) {
+      if (esPescado(x) || !tiene(x.cantidad) || !x.cantidad) continue;
+      const compra = compraDe(x, precios, 'adicionales');
+      if (compra) total += compra * x.cantidad;
+    }
+    return { total: redondear(total), cubierto: !(r.pescado && r.pescado.sinCosto) };
   }
 
   /** Pollos enteros que quedan en el local al final del día (sobra contada − enteros enviados). */
@@ -286,18 +320,18 @@
     let costoCubierto = true;
 
     for (const cu of cuentas) {
-      const r = calcular(cu.datos);
+      const r = calcular(cu.datos, (config.precios || {})[cu.local]);
       if (!r) continue;
       const L = porLocal[cu.local] || (porLocal[cu.local] = { id: cu.local, nombre: cu.local, dias: 0, incompletos: 0, venta: 0, faltaSobra: 0, efectivo: 0, pollosEntregados: 0, pollosPartidos: 0, fueraCaja: 0, fiados: 0, nequi: 0, costo: 0, costoCubierto: true });
       L.dias++;
       diasConCierre.add(cu.fecha);
       if (r.pescado && r.pescado.hay) {
-        pez.venta += r.pescado.venta; pez.facturas += r.pescado.totalFacturas; pez.ganancia += r.pescado.ganancia;
+        pez.venta += r.pescado.venta; pez.facturas += r.pescado.totalFacturas; pez.costo = (pez.costo || 0) + r.pescado.costo; pez.ganancia += r.pescado.ganancia;
         pez.traido += r.pescado.traido; pez.sobra += r.pescado.sobra;
         for (const t of r.pescado.tipos) {
           const k = clavePescado(t.nombre);
-          const P = pez.tipos[k] || (pez.tipos[k] = { nombre: t.nombre, traido: 0, cantidadTraida: 0, sobra: 0, facturas: 0, kilos: 0 });
-          P.traido += t.traido; P.cantidadTraida += t.cantidadTraida; P.sobra += t.sobra; P.facturas += t.facturas; P.kilos += t.kilosFacturados;
+          const P = pez.tipos[k] || (pez.tipos[k] = { nombre: t.nombre, traido: 0, cantidadTraida: 0, sobra: 0, facturas: 0, costo: 0, kilos: 0 });
+          P.traido += t.traido; P.cantidadTraida += t.cantidadTraida; P.sobra += t.sobra; P.facturas += t.facturas; P.costo += t.costo; P.kilos += t.kilosFacturados;
           pez.kilos += t.kilosFacturados;
         }
       }
@@ -339,7 +373,7 @@
         (cu.datos.adicionales || []).forEach((x) => agregar(x, 'traido'));
         (cu.datos.sobraPartido || []).forEach((x) => agregar(x, 'sobra'));
         const pr = (config.precios || {})[cu.local] || {};
-        const co = costoEstimado(cu.datos);
+        const co = costoEstimado(cu.datos, (config.precios || {})[cu.local]);
         L.costo += co.total; if (!co.cubierto) { L.costoCubierto = false; costoCubierto = false; }
       }
     }
@@ -482,5 +516,5 @@
     });
   }
 
-  return { tipoCaja, calcular, inventarioPollos, pollosVendidosPorLocal, calcularPescado, cierreDefinitivo, ahorroDelDia, esPescado, enviadoA, conGastos, calcularArqueo, sobraParaManana, pendientes, costoEstimado, analizar, totalesGrupo, tiene };
+  return { compraDe, tipoCaja, calcular, inventarioPollos, pollosVendidosPorLocal, calcularPescado, cierreDefinitivo, ahorroDelDia, esPescado, enviadoA, conGastos, calcularArqueo, sobraParaManana, pendientes, costoEstimado, analizar, totalesGrupo, tiene };
 });

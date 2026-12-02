@@ -151,6 +151,7 @@ export function crearEditor(o) {
         el('button.btn.btn-texto', { type: 'button', onclick: () => { facturas.push({ pescado: nombres[0] || 'Trucha', valor: null }); redibujar(`facturasPescado.${facturas.length - 1}.valor`); } }, icono('mas'), 'Agregar factura')),
       el('div.par',
         el('div.mini-total', el('span.etq', 'Total facturas'), total('pescado.totalFacturas')),
+        el('div.mini-total', { title: 'Facturas; si un pescado no tiene factura, su precio de compra de Configuración × cantidad traída' }, el('span.etq', 'Costo del pescado'), total('pescado.costo')),
         el('div.mini-total.destacado', el('span.etq', 'Ganancia del pescado'), total('pescado.ganancia'))));
   }
 
@@ -353,7 +354,7 @@ export function crearEditor(o) {
 
   // ---------- cálculos en vivo ----------
   function actualizar() {
-    const r = C.calcular(datos);
+    const r = C.calcular(datos, (o.config.precios || {})[o.local.id]);
     for (const s of $$('[data-calc]', o.form)) {
       const v = leerRuta(r, s.dataset.calc);
       s.textContent = typeof v === 'number' ? pesos(v) : '—';
@@ -474,7 +475,7 @@ export function crearEditor(o) {
   return {
     refrescar: () => actualizar(),
     datos: () => datos,
-    resumen: () => C.calcular(datos),
+    resumen: () => C.calcular(datos, (o.config.precios || {})[o.local.id]),
     enfocarPrimera: () => { const i = o.form.querySelector('input.c.siguiente') || casillas()[0]; if (i) i.focus(); },
     ultimo: () => ultimo,
   };

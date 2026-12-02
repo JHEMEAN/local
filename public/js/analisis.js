@@ -48,7 +48,7 @@ export async function mostrar(v, app) {
       el('div.kpis',
         kpi('Ventas', pesos(a.venta), cambio(a.venta, ant.venta)),
         kpi('Ganancia final total', pesos(a.ganancia), a.gastosFaltantes ? 'Faltan gastos del mes por registrar' : !a.costoCubierto ? 'Parcial: faltan facturas de pescado o costo del pollo' : 'Ventas − pollos vendidos × costo − facturas − gastos', a.gastosFaltantes || !a.costoCubierto),
-        kpi('Ganancia del pescado', pesos(a.pescado ? a.pescado.ganancia : 0), a.pescado && a.pescado.venta ? `Venta de pescado ${pesos(a.pescado.venta)} − facturas ${pesos(a.pescado.facturas)}` : 'Sin movimiento de pescado', a.pescado && a.pescado.venta > 0 && !a.pescado.facturas),
+        kpi('Ganancia del pescado', pesos(a.pescado ? a.pescado.ganancia : 0), a.pescado && a.pescado.venta ? `Venta de pescado ${pesos(a.pescado.venta)} − costo ${pesos(a.pescado.costo || 0)}` : 'Sin movimiento de pescado', false),
         kpi('Ahorro separado', pesos(a.ahorro ? a.ahorro.total : 0), a.ahorro && a.ahorro.dias.length ? `${a.ahorro.dias.length} cierre(s) · sigue siendo ganancia` : 'Sin cierres en el período'),
         kpi('Falta / sobra en caja', pesosSigno(a.faltaSobra), a.faltaSobra < 0 ? 'Faltante acumulado' : 'Sobrante acumulado', a.faltaSobra < 0),
         kpi('Pollos vendidos', numero(a.pollosVendidos || 0), `Costo ${pesos(a.costoPollos || 0)} · ${numero(a.pollosEntregados)} entregados · ${numero(a.pollosPartidos)} partidos`),
@@ -230,9 +230,9 @@ function tablaConceptos(lista, vacio) {
   return tabla(['Concepto', 'Veces', 'Valor'], lista.map((x) => [x.concepto, String(x.veces), pesos(x.valor)]), ['Total', '', pesos(lista.reduce((s2, x) => s2 + x.valor, 0))]);
 }
 function tablaPescado(p) {
-  return tabla(['Pescado', 'Llegó', 'Valor llegó', 'Valor sobra', 'Facturas', 'Kilos facturados'],
-    p.tipos.map((t) => [t.nombre, numero(t.cantidadTraida), pesos(t.traido), pesos(t.sobra), pesos(t.facturas), t.kilos ? numero(Math.round(t.kilos * 10) / 10) + ' kg' : '—']),
-    ['Total', '', pesos(p.traido), pesos(p.sobra), pesos(p.facturas), p.kilos ? numero(Math.round(p.kilos * 10) / 10) + ' kg' : '']);
+  return tabla(['Pescado', 'Llegó', 'Valor llegó', 'Valor sobra', 'Facturas', 'Costo', 'Kilos facturados'],
+    p.tipos.map((t) => [t.nombre, numero(t.cantidadTraida), pesos(t.traido), pesos(t.sobra), pesos(t.facturas), el('span', { title: t.facturas ? 'Según las facturas' : 'Sin factura: precio de compra de Configuración × cantidad' }, pesos(t.costo || 0)), t.kilos ? numero(Math.round(t.kilos * 10) / 10) + ' kg' : '—']),
+    ['Total', '', pesos(p.traido), pesos(p.sobra), pesos(p.facturas), pesos(p.costo || 0), p.kilos ? numero(Math.round(p.kilos * 10) / 10) + ' kg' : '']);
 }
 function tablaAhorro(ah) {
   return tabla(['Día', 'Ahorro', 'Acumulado'], (() => { let acc = 0; return ah.dias.map((d) => { acc += d.valor; return [fechaLarga(d.fecha), pesos(d.valor), pesos(acc)]; }); })(),

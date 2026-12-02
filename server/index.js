@@ -255,6 +255,7 @@ function cargarCuenta(local, fecha, config) {
     datos = nueva;
   }
   Plantillas.normalizarCuenta(datos, config, local);
+  Plantillas.sincronizarConConfig(datos, config, local); // lo que no tiene cantidad toma la configuración actual
   const autos = aplicarAutos(datos, local, fecha, config);
   return { local: local.id, fecha, datos, guardada: !!f, actualizado: f ? f.actualizado : null, autos, pendientes: Calculos.pendientes(datos) };
 }

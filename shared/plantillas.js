@@ -217,6 +217,59 @@
     return base;
   }
 
+  /**
+   * Aplica la configuración actual a una cuenta ya creada, SIN tocar lo que ya tiene cantidad:
+   * - filas de productos sin cantidad: toman precio, compra, especial, pescado y alias de la configuración;
+   *   se agregan los productos nuevos de la configuración y se quitan los que ya no están (si no tienen cantidad);
+   * - filas de pollos por precio sin cantidad: se reemplazan por los precios de la configuración;
+   * - cobro por partir y precio promedio: si todavía no se usaron, toman el de la configuración.
+   * Las filas con cantidad conservan el precio de ese día (no se alteran días pasados).
+   */
+  function sincronizarConConfig(datos, config, local) {
+    if (!datos || datos.tipo === 'arqueo' || datos.tipo === 'tienda') return datos;
+    const pr = preciosDe(config, local.id);
+    const llena = (f) => typeof f.cantidad === 'number' && f.cantidad !== 0;
+    const igual = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+    const productos = (filas, lista) => {
+      filas = filas || [];
+      const out = [];
+      for (const conf of lista || []) {
+        const f = filas.find((x) => igual(x.nombre, conf.nombre));
+        if (f && llena(f)) { out.push({ ...f, compra: f.compra ?? conf.compra ?? null, pescado: f.pescado ?? esPescado(conf), alias: conf.alias || f.alias || [] }); continue; }
+        out.push({ nombre: conf.nombre, precio: conf.precio, compra: conf.compra ?? null, especial: !!conf.especial, pescado: esPescado(conf), alias: conf.alias || [], cantidad: f ? f.cantidad : null });
+      }
+      // lo que no está en la configuración: se conserva si tiene cantidad o si se agregó a mano en el día
+      for (const f of filas) if (!(lista || []).some((c) => igual(c.nombre, f.nombre)) && (llena(f) || f.nuevo)) out.push(f);
+      return out;
+    };
+    datos.adicionales = productos(datos.adicionales, pr.adicionales);
+    datos.sobraPartido = productos(datos.sobraPartido, pr.partido);
+    const pollos = (filas) => {
+      const conCantidad = (filas || []).filter(llena);
+      const precios = [...new Set([...(pr.pollos || []), ...conCantidad.map((f) => f.precio)])].sort((a, b) => a - b);
+      return precios.map((precio) => conCantidad.find((f) => f.precio === precio) || { precio, cantidad: null });
+    };
+    if (datos.entregados) {
+      datos.entregados.filas = pollos(datos.entregados.filas);
+      const pm = datos.entregados.promedio || (datos.entregados.promedio = { precio: null, cantidad: null });
+      if (!(typeof pm.cantidad === 'number' && pm.cantidad)) pm.precio = pr.precioPromedio ?? PRECIO_PROMEDIO;
+    }
+    if (datos.sobraEnteros) datos.sobraEnteros.filas = pollos(datos.sobraEnteros.filas);
+    if (datos.partidos && !(typeof datos.partidos.cantidad === 'number' && datos.partidos.cantidad)) datos.partidos.cobro = pr.cobroPartido;
+    // casillas de "dinero sacado de caja" agregadas en Configuración: también en las cuentas ya creadas
+    if (Array.isArray(datos.fueraCaja)) {
+      const cuenta = (lista, c) => lista.filter((x) => igual(typeof x === 'string' ? x : x.concepto, c)).length;
+      const deseadas = conceptosCaja(config, local.id);
+      for (const c of new Set(deseadas)) {
+        for (let k = cuenta(datos.fueraCaja, c); k < cuenta(deseadas, c); k++) {
+          const i = datos.fueraCaja.findIndex((x) => /^otro/i.test(String(x.concepto || '')));
+          datos.fueraCaja.splice(i >= 0 ? i : datos.fueraCaja.length, 0, { concepto: c, valor: null });
+        }
+      }
+    }
+    return datos;
+  }
+
   function arqueoVacio(config) {
     return {
       billetes: config.billetes.map((d) => ({ denominacion: d, cantidad: null })),
@@ -226,5 +279,5 @@
     };
   }
 
-  return { conceptosCaja, NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
+  return { sincronizarConConfig, conceptosCaja, NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
 });

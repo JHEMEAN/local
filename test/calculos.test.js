@@ -384,3 +384,45 @@ test('Pechugas: en la sobra partido solo quedan la de 11 (11.000) y la de 12 (12
   P.normalizarCuenta(vieja, config, local('mercado'));
   assert.strictEqual(vieja.adicionalCaja[0].concepto, 'Pago de fiado');
 });
+
+test('Ganancia del Mercado: el costo usa los precios de compra de Configuración aunque la cuenta se haya creado antes', () => {
+  const c = P.cuentaVacia(config, local('mercado'));
+  const tr = prod(c.adicionales, 'Trucha');
+  tr.cantidad = 3; tr.compra = null; // cuenta creada cuando aún no había precio de compra
+  const bg = prod(c.adicionales, 'Bagre');
+  bg.cantidad = 2; bg.compra = null;
+  const precios = config.precios.mercado; // trucha 20.000 y bagre 12.000 por kilo
+  const co = C.costoEstimado(c, precios);
+  assert.strictEqual(co.total, 3 * 20000 + 2 * 12000);
+  assert.ok(co.cubierto);
+  const r = C.calcular(c, precios);
+  assert.strictEqual(r.pescado.costo, 84000);
+  assert.strictEqual(r.pescado.ganancia, r.pescado.venta - 84000);
+  // con factura, el costo de ese pescado es la factura (no se cuenta dos veces)
+  c.facturasPescado = [{ pescado: 'Trucha', valor: 70000 }];
+  assert.strictEqual(C.costoEstimado(c, precios).total, 70000 + 2 * 12000);
+  // en el análisis también
+  const a = C.analizar([{ local: 'mercado', fecha: '2026-12-01', datos: c }], config);
+  assert.strictEqual(a.porLocal.find((l) => l.id === 'mercado').costo, 70000 + 24000);
+});
+
+test('Cambios de Configuración llegan a la cuenta ya creada: filas sin cantidad toman el precio nuevo, las llenas no cambian', () => {
+  const cfg2 = JSON.parse(JSON.stringify(config));
+  const c = P.cuentaVacia(cfg2, local('mercado'));
+  prod(c.sobraPartido, 'Alas').cantidad = 4; // ya usada: conserva su precio del día
+  prod(c.adicionales, 'Trucha').compra = null;
+  // después se cambia la configuración
+  prod(cfg2.precios.mercado.partido, 'Alas').precio = 3500;
+  prod(cfg2.precios.mercado.partido, 'Menudencias').precio = 2500;
+  cfg2.precios.mercado.partido.push({ nombre: 'Rabadillas', precio: 1500, compra: null, especial: false, alias: [] });
+  cfg2.precios.mercado.cobroPartido = 5000;
+  cfg2.precios.mercado.pollos.push(36000);
+  P.sincronizarConConfig(c, cfg2, local('mercado'));
+  assert.strictEqual(prod(c.sobraPartido, 'Alas').precio, 3000);
+  assert.strictEqual(prod(c.sobraPartido, 'Alas').cantidad, 4);
+  assert.strictEqual(prod(c.sobraPartido, 'Menudencias').precio, 2500);
+  assert.ok(prod(c.sobraPartido, 'Rabadillas'));
+  assert.strictEqual(c.partidos.cobro, 5000);
+  assert.ok(c.entregados.filas.some((f) => f.precio === 36000));
+  assert.strictEqual(prod(c.adicionales, 'Trucha').compra, 20000);
+});

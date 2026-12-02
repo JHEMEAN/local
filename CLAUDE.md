@@ -83,7 +83,9 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Trucha, bagre, cabezas de pescado, tilapia y cachama (`pescado: true` en el producto). Es parte de la venta del Local Principal, pero se entrega su resultado aparte.
 - Venta de pescado = pescado que sobró ayer (automático) + traído hoy − sobra hoy. Ganancia = venta − facturas.
 - Facturas de pescado por tanda (`facturasPescado`): kilos = valor / precio por kilo (precio de compra del producto; si no hay, el de venta). Ej. factura de trucha de 200.000 a 20.000/kg = 10 kg.
-- El costo del pescado sale solo de las facturas (no de precio de compra × cantidad).
+- Costo del pescado (v0.12.1): por cada pescado, sus facturas del día; si no hay factura de ese pescado, precio de compra × cantidad traída. Sirve también para Mercado/Terminal (sin facturas).
+- Los precios de COMPRA se toman de la Configuración ACTUAL al calcular (`Calculos.compraDe`), salvo que la fila del día traiga uno escrito. `calcular(c, precios)` y `costoEstimado(c, precios)` reciben `config.precios[local]`.
+- Al abrir una cuenta, `Plantillas.sincronizarConConfig` aplica la Configuración actual a lo que NO tiene cantidad (precios, productos nuevos o quitados, precios de pollo, cobro por partir, precio promedio, casillas de caja nuevas). Lo que ya tiene cantidad conserva el precio de ese día.
 - Precios (v5): pechugas 12.000, pechugas con alas 15.000, bagre 14.000. Sobra partido (v11): solo "Pechugas de 11" (11.000) y "Pechugas de 12" (12.000); "pechugas" sin tamaño = la de 12. Si la hoja trae otro precio escrito, el escáner usa ese.
 - Dinero adicional: la casilla fija se llama "Pago de fiado" (antes "Abono de fiado").
 - Compra del pescado por kilo (v6): trucha 20.000, bagre 12.000, cabezas 4.000.
