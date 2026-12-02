@@ -74,6 +74,12 @@ function leerConfig() {
     c.version = 9;
     guardarConfig(c);
   }
+  if ((c.version || 1) < 10) {
+    // v10: "Pagado en facturas" como casilla fija de dinero sacado de caja en Terminal Pollo
+    c.conceptosFueraCajaPorLocal = c.conceptosFueraCajaPorLocal || { terminal: ['Pagado en facturas'] };
+    c.version = 10;
+    guardarConfig(c);
+  }
   for (const l of c.locales) if (!Array.isArray(l.enviaA)) l.enviaA = l.enviaA ? [l.enviaA] : [];
   return c;
 }
@@ -320,6 +326,7 @@ function respaldar() {
 function programarRespaldo() {
   clearTimeout(temporizadorRespaldo);
   temporizadorRespaldo = setTimeout(respaldar, 2 * 60 * 1000);
+  if (temporizadorRespaldo.unref) temporizadorRespaldo.unref(); // no mantiene vivo el proceso al cerrar
 }
 
 // ---------- WebSockets ----------
@@ -387,6 +394,7 @@ async function procesarCola() {
           avisarEscaneo(e.id);
           clearTimeout(reintento);
           reintento = setTimeout(procesarCola, 60 * 1000);
+          if (reintento.unref) reintento.unref();
           break;
         }
         db.ejecutar("UPDATE escaneos SET estado = 'error', error = ? WHERE id = ?", [claude.mensajeError(err), e.id]);
@@ -496,6 +504,7 @@ async function iniciar(opciones = {}) {
     const c = req.body;
     if (!c || !Array.isArray(c.locales) || !c.precios) return res.status(400).json({ error: 'Configuración inválida.' });
     guardarConfig(c);
+    if (!db.guardar()) return res.status(500).json({ error: 'No se pudo escribir la configuración en el disco.' });
     emitir('config', {}, true);
     res.json(leerConfig());
   });
@@ -543,7 +552,7 @@ async function iniciar(opciones = {}) {
     if (!local || !esFecha(req.params.fecha)) return res.status(404).json({ error: 'No existe' });
     res.json(cargarCuenta(local, req.params.fecha, config));
   });
-  api.put('/cuenta/:local/:fecha', (req, res) => {
+  const guardarCuentaRuta = (req, res) => {
     const config = leerConfig();
     const local = config.locales.find((l) => l.id === req.params.local);
     if (!local || !esFecha(req.params.fecha)) return res.status(404).json({ error: 'No existe' });
@@ -552,9 +561,13 @@ async function iniciar(opciones = {}) {
     datos.tipo = local.tipo;
     guardarCuenta(local, req.params.fecha, datos, config);
     if (Array.isArray(req.body.escaneos)) for (const id of req.body.escaneos) db.ejecutar('UPDATE escaneos SET aplicado = 1 WHERE id = ?', [Number(id)]);
+    // Se escribe al disco antes de responder: "guardado" significa que ya está en el archivo.
+    if (!db.guardar()) return res.status(500).json({ error: 'No se pudo escribir en el disco: ' + ((db.ultimoError() || {}).message || 'error desconocido') });
     emitir('cuenta', { local: local.id, fecha: req.params.fecha }, true);
     res.json(cargarCuenta(local, req.params.fecha, config));
-  });
+  };
+  api.put('/cuenta/:local/:fecha', guardarCuentaRuta);
+  api.post('/cuenta/:local/:fecha', guardarCuentaRuta); // navigator.sendBeacon al cerrar la ventana
   api.delete('/cuenta/:local/:fecha', (req, res) => {
     db.ejecutar('DELETE FROM cuentas WHERE local = ? AND fecha = ?', [req.params.local, req.params.fecha]);
     emitir('cuenta', { local: req.params.local, fecha: req.params.fecha }, true);
@@ -600,6 +613,7 @@ async function iniciar(opciones = {}) {
     db.ejecutar(`INSERT INTO gastos (mes, unidad, items, actualizado) VALUES (?, ?, ?, ?)
       ON CONFLICT(mes, unidad) DO UPDATE SET items = excluded.items, actualizado = excluded.actualizado`, [req.params.mes, req.params.unidad, JSON.stringify(items), ahora()]);
     programarRespaldo();
+    if (!db.guardar()) return res.status(500).json({ error: 'No se pudieron escribir los gastos en el disco.' });
     res.json({ ok: true });
   });
 
@@ -721,7 +735,16 @@ async function iniciar(opciones = {}) {
 
   const info = await red.infoConexion(puerto, token, null);
   console.log(`Punto Fresco listo en http://localhost:${puerto}  ·  celular: ${info.url}`);
-  return { servidor, puerto, cerrar: () => new Promise((ok) => { wss.close(); servidor.close(() => { db.guardar(); ok(); }); }) };
+  return {
+    servidor, puerto,
+    cerrar: () => new Promise((ok) => {
+      if (temporizadorRespaldo) { clearTimeout(temporizadorRespaldo); temporizadorRespaldo = null; try { respaldar(); } catch { /* sin respaldo */ } }
+      for (const c of wss.clients) c.terminate();
+      wss.close();
+      servidor.close(() => { db.guardar(); ok(); });
+      if (servidor.closeAllConnections) servidor.closeAllConnections();
+    }),
+  };
 }
 
 module.exports = { iniciar };

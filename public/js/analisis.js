@@ -62,6 +62,12 @@ export async function mostrar(v, app) {
         el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Por local')), tablaLocales(a)),
         el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Por grupo')), tablaGrupos(a))),
       el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Productos'), el('span.ayuda', 'Adicionales que llegaron y lo que sobró partido')), tablaProductos(a)),
+      tarjetaCaja(a),
+      el('div.dos-col.ancho',
+        el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Dinero adicional'), el('span.ayuda', 'Abonos, adelantos y lo que se agregue')), tablaConceptos(a.adicionalPorConcepto, 'No hubo dinero adicional.')),
+        el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Compras y costos'), el('span.ayuda', 'Casillas de "Compras y costos"')), tablaConceptos(a.costosPorConcepto, 'No se registraron compras ni costos.'))),
+      (a.gastosPorConcepto || []).length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Gastos fijos por concepto'), el('span.ayuda', modo === 'semana' ? 'Proporción de la semana' : 'Del mes')),
+        tabla(['Concepto', 'Valor', 'Locales'], a.gastosPorConcepto.map((g) => [g.concepto, pesos(g.valor), g.unidades.join(', ')]), ['Total', pesos(a.gastos || 0), ''])) : null,
       a.pescado && a.pescado.tipos.length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Pescado'), el('span.ayuda', 'Parte del Local Principal, con su ganancia aparte')), tablaPescado(a.pescado)) : null,
       a.ahorro && a.ahorro.dias.length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Ahorro'), el('span.ayuda', 'Se separa del cierre definitivo de cada día; no se resta de la ganancia')), tablaAhorro(a.ahorro)) : null,
       (a.productosTienda || []).length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Productos vendidos en la tienda'), el('span.ayuda', 'Mecato · según las líneas de la hoja')), tablaTienda(a)) : null,
@@ -208,6 +214,20 @@ function tablaProductos(a) {
   if (!a.productos.length) return el('p.ayuda', 'No se registraron adicionales ni sobra partido en este período.');
   return tabla(['Producto', 'Llegó (cant.)', 'Valor llegó', 'Sobró (cant.)', 'Valor sobra'],
     a.productos.map((p) => [el('span', p.especial ? el('span.insignia', icono('estrella')) : null, p.nombre), numero(p.traido), pesos(p.valorTraido), numero(p.sobra), pesos(p.valorSobra)]));
+}
+const NOMBRE_CAJA = { nequi: 'Nequi', fiado: 'Fiado', irma: 'Irma', facturas: 'Pagado en facturas', otros: 'Otros' };
+function tarjetaCaja(a) {
+  const t = a.cajaTipos || {};
+  const total = Object.values(t).reduce((x, y) => x + y, 0);
+  return el('div.tarjeta',
+    el('div.tarjeta-cab', el('h2', 'Dinero que no está en caja'), el('span.ayuda', 'Todas las casillas, también las que se agregaron en el día')),
+    el('div.cierre-caja-grid', Object.keys(NOMBRE_CAJA).map((k) => el('div', el('span.etq', NOMBRE_CAJA[k]), el('strong', pesos(t[k] || 0)))), el('div.suma', el('span.etq', 'Total'), el('strong', pesos(total)))),
+    (a.fueraCajaPorConcepto || []).length ? el('details.detalle', el('summary', 'Ver cada casilla'),
+      tabla(['Casilla', 'Se suma en', 'Veces', 'Valor'], a.fueraCajaPorConcepto.map((x) => [x.concepto, NOMBRE_CAJA[x.tipo] || 'Otros', String(x.veces), pesos(x.valor)]))) : null);
+}
+function tablaConceptos(lista, vacio) {
+  if (!(lista || []).length) return el('p.ayuda', vacio);
+  return tabla(['Concepto', 'Veces', 'Valor'], lista.map((x) => [x.concepto, String(x.veces), pesos(x.valor)]), ['Total', '', pesos(lista.reduce((s2, x) => s2 + x.valor, 0))]);
 }
 function tablaPescado(p) {
   return tabla(['Pescado', 'Llegó', 'Valor llegó', 'Valor sobra', 'Facturas', 'Kilos facturados'],

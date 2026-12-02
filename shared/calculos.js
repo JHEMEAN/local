@@ -271,6 +271,15 @@
     const porDia = {};
     const productos = {};
     const conceptos = {};
+    // Todo lo que se puede agregar en una cuenta queda en el análisis, agrupado por nombre (sin importar mayúsculas).
+    const porConcepto = { fueraCaja: {}, adicional: {}, costos: {} };
+    const cajaTipos = { nequi: 0, fiado: 0, irma: 0, facturas: 0, otros: 0 };
+    const acumular = (grupo, concepto, valor, extra) => {
+      const nombre = String(concepto || 'Sin nombre').trim() || 'Sin nombre';
+      const k = nombre.toLowerCase();
+      const x = porConcepto[grupo][k] || (porConcepto[grupo][k] = { concepto: nombre, valor: 0, veces: 0, ...(extra || {}) });
+      x.valor += valor; x.veces++;
+    };
     const tienda = {};
     const pez = { venta: 0, facturas: 0, ganancia: 0, traido: 0, sobra: 0, kilos: 0, tipos: {} };
     const diasConCierre = new Set();
@@ -305,7 +314,12 @@
           else if (k.startsWith('irma')) L.irma = (L.irma || 0) + x.valor;
           else if (k.startsWith('nequi')) L.nequi += x.valor;
           conceptos[x.concepto || 'Otros'] = (conceptos[x.concepto || 'Otros'] || 0) + x.valor;
+          const t = tipoCaja(x.concepto);
+          cajaTipos[t] += x.valor;
+          acumular('fueraCaja', x.concepto, x.valor, { tipo: t });
         }
+        for (const x of cu.datos.adicionalCaja || []) if (tiene(x.valor) && x.valor !== 0) acumular('adicional', x.concepto, x.valor);
+        for (const x of cu.datos.costos || []) if (tiene(x.valor) && x.valor !== 0) acumular('costos', x.concepto, x.valor);
         if (r.tipo === 'tienda') {
           for (const x of cu.datos.ventas || []) {
             if (!tiene(x.valor)) continue;
@@ -366,6 +380,10 @@
       pescado: { ...pez, tipos: Object.values(pez.tipos) },
       ahorro: ahorroDe([...diasConCierre], config.ahorro),
       conceptosFueraCaja: conceptos,
+      cajaTipos,
+      fueraCajaPorConcepto: Object.values(porConcepto.fueraCaja).sort((a, b) => b.valor - a.valor),
+      adicionalPorConcepto: Object.values(porConcepto.adicional).sort((a, b) => b.valor - a.valor),
+      costosPorConcepto: Object.values(porConcepto.costos).sort((a, b) => b.valor - a.valor),
     };
   }
 
@@ -374,7 +392,17 @@
    * @param {object} a resultado de analizar()
    * @param {Array<{unidad, nombre, locales, total, items, estimado}>} gastos ya prorrateados al período
    */
-  function conGastos(a, gastos) {
+  function conGastos(a, gastosEntrada) {
+    // Locales que no están en ninguna unidad de gasto (ej. un local nuevo): igual cuentan en la ganancia.
+    const cubiertos = new Set(gastosEntrada.flatMap((g) => g.locales || []));
+    const sueltos = a.porLocal.filter((l) => !cubiertos.has(l.id) && (l.dias > 0 || l.venta));
+    const gastos = sueltos.length ? gastosEntrada.concat([{ unidad: '_sin_grupo', nombre: 'Otros locales (sin gastos fijos)', locales: sueltos.map((l) => l.id), total: 0, items: [], estimado: false, vacio: false }]) : gastosEntrada;
+    const gastosPorConcepto = {};
+    for (const g of gastos) for (const it of g.items || []) {
+      const k = String(it.concepto || '').trim().toLowerCase();
+      const x = gastosPorConcepto[k] || (gastosPorConcepto[k] = { concepto: String(it.concepto || '').trim(), valor: 0, unidades: [] });
+      x.valor += n(it.valor); if (n(it.valor)) x.unidades.push(g.nombre);
+    }
     const porUnidad = gastos.map((g) => {
       const ls = a.porLocal.filter((l) => (g.locales || []).includes(l.id));
       const venta = suma(ls, (l) => l.venta);
@@ -382,7 +410,7 @@
       return { ...g, venta, costo, ganancia: venta - costo - g.total };
     });
     const totalGastos = suma(gastos, (g) => g.total);
-    return { ...a, gastos: totalGastos, ganancia: a.venta - a.costo - totalGastos, gananciaPorUnidad: porUnidad, gastosEstimados: gastos.some((g) => g.estimado), gastosFaltantes: gastos.some((g) => g.vacio) };
+    return { ...a, gastosPorConcepto: Object.values(gastosPorConcepto).filter((x) => x.valor).sort((x, y) => y.valor - x.valor), gastos: totalGastos, ganancia: a.venta - a.costo - totalGastos, gananciaPorUnidad: porUnidad, gastosEstimados: gastos.some((g) => g.estimado), gastosFaltantes: gastos.some((g) => g.vacio) };
   }
 
   /** Clasifica un concepto de "dinero sacado de caja": nequi, fiado, irma u otros. */
@@ -391,6 +419,7 @@
     if (k.startsWith('nequi')) return 'nequi';
     if (k.startsWith('fiado')) return 'fiado';
     if (k.startsWith('irma')) return 'irma';
+    if (k.includes('factura')) return 'facturas';
     return 'otros';
   }
 
@@ -422,7 +451,9 @@
       grupos, conteo, altos, bajos, sumaAltosBajos: altos + bajos,
       otros: efectivo - altos - bajos, efectivo,
       nequi: suma(grupos, (g) => g.nequi), fiado: suma(grupos, (g) => g.fiado), irma: suma(grupos, (g) => g.irma),
+      facturas: suma(grupos, (g) => g.facturas), otrosCaja: suma(grupos, (g) => g.otros),
       nequiFiadoIrma: suma(grupos, (g) => g.nequi + g.fiado + g.irma),
+      totalFueraCaja: suma(grupos, (g) => g.fueraCaja),
       venta: suma(grupos, (g) => g.venta), faltaSobra: suma(grupos, (g) => g.faltaSobra),
       ahorro, despuesDeAhorro: efectivo - ahorro,
     };
@@ -434,7 +465,7 @@
       const ls = (config.locales || []).filter((l) => l.grupo === g.id && l.activo !== false);
       let efectivo = 0, b100y50 = 0, b20y10 = 0, venta = 0, faltaSobra = 0;
       const billetes = {};
-      const caja = { nequi: 0, fiado: 0, irma: 0, otros: 0 };
+      const caja = { nequi: 0, fiado: 0, irma: 0, facturas: 0, otros: 0 };
       for (const l of ls) {
         const c = cuentasDelDia[l.id];
         if (!c) continue;
@@ -447,7 +478,7 @@
         if (r.tipo !== 'arqueo') { venta += r.venta; faltaSobra += r.faltaSobra; }
         for (const x of c.fueraCaja || []) caja[tipoCaja(x.concepto)] += n(x.valor);
       }
-      return { id: g.id, nombre: g.nombre, locales: ls.map((l) => l.nombre), efectivo, b100y50, b20y10, venta, faltaSobra, billetes, ...caja, fueraCaja: caja.nequi + caja.fiado + caja.irma + caja.otros };
+      return { id: g.id, nombre: g.nombre, locales: ls.map((l) => l.nombre), efectivo, b100y50, b20y10, venta, faltaSobra, billetes, ...caja, fueraCaja: caja.nequi + caja.fiado + caja.irma + caja.facturas + caja.otros };
     });
   }
 

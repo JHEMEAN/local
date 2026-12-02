@@ -48,7 +48,8 @@ export function crearEditor(o) {
       if (extra.alEscribir) extra.alEscribir(valor);
       cambio();
     });
-    inp.addEventListener('focus', () => { inp.classList.remove('siguiente'); requestAnimationFrame(() => inp.select()); });
+    // Ojo: select() en una casilla sin foco la vuelve a enfocar; solo se selecciona si sigue teniendo el foco.
+    inp.addEventListener('focus', () => { inp.classList.remove('siguiente'); requestAnimationFrame(() => { if (document.activeElement === inp) inp.select(); }); });
     inp.addEventListener('blur', () => {
       if (clase !== 'texto') { const v2 = leerRuta(datos, ruta); if (!inp.classList.contains('invalido')) inp.value = numero(v2); }
       if (inp.value.trim() !== '') marcarSiguiente(inp);
@@ -318,8 +319,12 @@ export function crearEditor(o) {
 
   // ---------- guiado: la casilla siguiente se resalta ----------
   function casillas() { return $$('input.c', o.form).filter((i) => !i.readOnly && i.offsetParent !== null); }
+  // Orden del guiado (Enter → siguiente): salta los precios y nombres que ya vienen escritos; se llenan cantidades y valores.
+  function casillasGuia(actual) {
+    return casillas().filter((i) => i === actual || !(i.value.trim() !== '' && (/\.(precio|cobro|compra)$/.test(i.dataset.ruta) || i.dataset.clase === 'texto')));
+  }
   function marcarSiguiente(actual) {
-    const lista = casillas();
+    const lista = casillasGuia(actual);
     for (const i of lista) i.classList.remove('siguiente');
     const idx = lista.indexOf(actual);
     const sig = lista[idx + 1] || null;
@@ -413,7 +418,8 @@ export function crearEditor(o) {
         ],
         pend.length ? el('div.pendientes', el('span.etq', 'Faltan datos'), el('div.chips', pend.map((p) => el('span.chip', p)))) : el('div.pendientes.ok', icono('check'), 'Todos los datos principales están llenos'),
         el('button.btn.btn-rojo.btn-bloque', { type: 'button', onclick: () => o.alGuardar() }, icono('guardar'), revision ? 'Confirmar y guardar' : 'Guardar cuenta'),
-        el('p.ayuda.centro', o.cuenta.guardada ? `Guardada · ${new Date(o.cuenta.actualizado).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' })}` : 'Aún no se ha guardado')));
+        el('p.ayuda.centro', revision ? 'Revisa la foto y confirma: los escaneos no se guardan solos.'
+          : o.cuenta.guardada ? `Se guarda automáticamente · última vez ${new Date(o.cuenta.actualizado).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'Se guarda automáticamente al escribir')));
   }
 
   function panelRevision(rev) {
@@ -444,6 +450,7 @@ export function crearEditor(o) {
 
   redibujar();
   return {
+    refrescar: () => actualizar(),
     datos: () => datos,
     resumen: () => C.calcular(datos),
     enfocarPrimera: () => { const i = o.form.querySelector('input.c.siguiente') || casillas()[0]; if (i) i.focus(); },

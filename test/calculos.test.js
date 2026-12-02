@@ -358,3 +358,15 @@ test('Mercado y Terminal no retoman "sobró ayer": los pollos que sobraron viene
   const v = C.pollosVendidosPorLocal([{ local: 'mercado', fecha: '2026-11-02', datos: d1 }, { local: 'mercado', fecha: '2026-11-03', datos: d2 }], { mercado: 5 }, ['mercado']);
   assert.strictEqual(v.mercado, (30 - 4) + (24 - 2)); // no se cuentan dos veces los 4 que sobraron
 });
+
+test('Un local nuevo sin unidad de gastos igual entra en la ganancia, y un producto agregado en el día aparece en productos', () => {
+  const cfg2 = JSON.parse(JSON.stringify(config));
+  cfg2.locales.push({ id: 'nuevo', nombre: 'Local Nuevo', tipo: 'satelite', grupo: 'gm', activo: true, enviaA: [], arrastraSobra: false });
+  cfg2.precios.nuevo = JSON.parse(JSON.stringify(cfg2.precios.mercado));
+  const c = P.cuentaVacia(cfg2, cfg2.locales.find((l) => l.id === 'nuevo'));
+  fila(c.entregados.filas, 23000).cantidad = 2;
+  c.adicionales.push({ nombre: 'Huevos', precio: 15000, cantidad: 3, nuevo: true });
+  const a = C.conGastos(C.analizar([{ local: 'nuevo', fecha: '2026-12-01', datos: c }], cfg2), []);
+  assert.ok(a.gananciaPorUnidad.some((u) => u.locales.includes('nuevo') && u.venta === 46000 + 45000));
+  assert.ok(a.productos.some((p) => p.nombre === 'Huevos' && p.traido === 3));
+});

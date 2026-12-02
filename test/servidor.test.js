@@ -31,3 +31,54 @@ test('Celular en la red local: lista de locales y envío de foto con el token; P
     await srv.cerrar();
   }
 });
+
+test('Todo lo que se guarda sigue ahí después de reiniciar la app (cuenta, configuración, gastos, notas)', async () => {
+  if (!process.env.PF_DATOS) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-'));
+    process.env.PF_DATOS = dir; process.env.PF_ENV = path.join(dir, '.env');
+  }
+  const { iniciar } = require('../server/index.js');
+  const base = 'http://127.0.0.1:3398';
+  const j = async (ruta, opciones) => { const r = await fetch(base + ruta, opciones); return { status: r.status, cuerpo: await r.json() }; };
+  const enviar = (metodo, ruta, cuerpo) => j(ruta, { method: metodo, headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
+
+  let srv = await iniciar({ puerto: 3398 });
+  try {
+    const dia = (await j('/api/dia/2026-12-01')).cuerpo;
+    const t = dia.cuentas.terminal.datos;
+    assert.ok(t.fueraCaja.some((x) => x.concepto === 'Pagado en facturas'), 'Terminal Pollo trae "Pagado en facturas"');
+    t.entregados.filas.find((f) => f.precio === 23000).cantidad = 7;
+    t.fueraCaja.find((x) => x.concepto === 'Pagado en facturas').valor = 85000;
+    t.fueraCaja.push({ concepto: 'Préstamo a Juan', valor: 10000 }); // casilla agregada en el día
+    t.costos.push({ concepto: 'Gas', valor: 30000 });
+    assert.strictEqual((await enviar('PUT', '/api/cuenta/terminal/2026-12-01', { datos: t })).status, 200);
+    // guardado al cerrar la ventana (sendBeacon usa POST)
+    const m = dia.cuentas.mercado.datos;
+    m.entregados.filas.find((f) => f.precio === 22000).cantidad = 3;
+    assert.strictEqual((await enviar('POST', '/api/cuenta/mercado/2026-12-01', { datos: m })).status, 200);
+    const cfg = (await j('/api/config')).cuerpo;
+    cfg.ahorro.semana = 250000;
+    assert.strictEqual((await enviar('PUT', '/api/config', cfg)).status, 200);
+    assert.strictEqual((await enviar('PUT', '/api/gastos/2026-12/g2', { items: [{ concepto: 'Arriendo', valor: 900000 }, { concepto: 'Internet', valor: 80000 }] })).status, 200);
+    assert.strictEqual((await enviar('POST', '/api/notas', { fecha: '2026-12-01', texto: 'Revisar la nevera' })).status, 200);
+  } finally { await srv.cerrar(); }
+
+  srv = await iniciar({ puerto: 3398 }); // "reinicio" de la app: lee la base desde el disco
+  try {
+    const dia = (await j('/api/dia/2026-12-01')).cuerpo;
+    assert.ok(dia.cuentas.terminal.guardada);
+    assert.strictEqual(dia.cuentas.terminal.datos.entregados.filas.find((f) => f.precio === 23000).cantidad, 7);
+    assert.strictEqual(dia.cuentas.mercado.datos.entregados.filas.find((f) => f.precio === 22000).cantidad, 3);
+    assert.strictEqual(dia.cierre.facturas, 85000);
+    assert.strictEqual(dia.cierre.otrosCaja, 10000);
+    assert.strictEqual(dia.cierre.totalFueraCaja, 95000);
+    assert.strictEqual((await j('/api/config')).cuerpo.ahorro.semana, 250000);
+    assert.ok(dia.notas.some((n) => n.texto === 'Revisar la nevera'));
+    const a = (await j('/api/analisis?desde=2026-12-01&hasta=2026-12-31')).cuerpo;
+    assert.strictEqual(a.cajaTipos.facturas, 85000);
+    assert.ok(a.fueraCajaPorConcepto.some((x) => x.concepto === 'Préstamo a Juan' && x.tipo === 'otros'));
+    assert.ok(a.costosPorConcepto.some((x) => x.concepto === 'Gas' && x.valor === 30000));
+    assert.ok(a.gastosPorConcepto.some((x) => x.concepto === 'Internet'));
+    assert.ok(!fs.existsSync(path.join(process.env.PF_DATOS, 'puntofresco.sqlite.tmp')));
+  } finally { await srv.cerrar(); }
+});

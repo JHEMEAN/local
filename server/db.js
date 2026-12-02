@@ -34,11 +34,36 @@ async function abrir(rutaArchivo) {
 }
 
 let pendienteGuardar = null;
+let ultimoError = null;
+const esperar = (ms) => { const fin = Date.now() + ms; while (Date.now() < fin) { /* espera corta y sincrónica */ } };
+/**
+ * Escribe la base al disco de forma segura: primero a un archivo temporal y luego lo reemplaza.
+ * En Windows el antivirus, el indexador o el respaldo pueden tener el archivo abierto un instante:
+ * se reintenta y, si sigue ocupado, se escribe directo. Nunca tumba el servidor.
+ */
 function guardar() {
   const datos = Buffer.from(db.export());
   const tmp = archivo + '.tmp';
-  fs.writeFileSync(tmp, datos);
-  fs.renameSync(tmp, archivo);
+  for (let intento = 1; intento <= 5; intento++) {
+    try {
+      fs.writeFileSync(tmp, datos);
+      fs.renameSync(tmp, archivo);
+      ultimoError = null;
+      return true;
+    } catch (e) {
+      ultimoError = e;
+      esperar(60 * intento);
+    }
+  }
+  try {
+    fs.writeFileSync(archivo, datos);
+    ultimoError = null;
+    return true;
+  } catch (e) {
+    ultimoError = e;
+    console.error('No se pudo guardar la base de datos:', e.message);
+    return false;
+  }
 }
 // Agrupa varias escrituras seguidas en un solo guardado.
 function guardarPronto() {
@@ -62,4 +87,4 @@ function ejecutar(sql, params = []) {
   return id;
 }
 
-module.exports = { abrir, todos, uno, ejecutar, guardar, ruta: () => archivo };
+module.exports = { abrir, todos, uno, ejecutar, guardar, ruta: () => archivo, ultimoError: () => ultimoError };

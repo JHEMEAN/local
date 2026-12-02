@@ -30,6 +30,7 @@ const vistas = {
   config: () => vistaConfig.mostrar($('#vista'), app),
 };
 app.ir = function ir(vista) {
+  if (app.vista === 'cuentas' && vista !== 'cuentas') app.guardarPendientes();
   app.vista = vista;
   if (vista !== 'cuentas') colorDeFondo(null);
   for (const b of $$('.pestanas button')) { b.classList.toggle('activa', b.dataset.vista === vista); b.setAttribute('aria-selected', b.dataset.vista === vista); }
@@ -56,7 +57,8 @@ app.cargarDia = async function cargarDia(fecha = app.fecha) {
 
 async function cambiarFecha(fecha) {
   if (fecha === app.fecha) return;
-  if (app.sucio.size && !(await confirmar('Hay cambios sin guardar en este día. Si cambias de fecha se perderán.', 'Cambiar de fecha'))) return;
+  await app.guardarPendientes();
+  if (app.hayRevisionPendiente() && !(await confirmar('Hay un escaneo sin confirmar en este día. Si cambias de fecha tendrás que volver a abrirlo desde Escaneos.', 'Cambiar de fecha'))) return;
   app.sucio.clear(); app.revision = {};
   await app.cargarDia(fecha);
   mostrarCuentas();
@@ -80,7 +82,7 @@ function mostrarCuentas() {
         const c = app.dia.cuentas[l.id];
         const pend = window.Calculos.pendientes(c.datos);
         const est = app.sucio.has(l.id) ? ['sin-guardar', 'Cambios sin guardar'] : !c.guardada ? ['vacia', 'Sin registrar'] : pend.length ? ['incompleta', `Faltan: ${pend.join(', ')}`] : ['completa', 'Completa'];
-        return el('button.local-tab' + (l.id === app.local ? '.activa' : ''), { type: 'button', title: est[1], style: { '--tab-color': l.color || '#ffffff' }, onclick: () => { app.local = l.id; mostrarCuentas(); } },
+        return el('button.local-tab' + (l.id === app.local ? '.activa' : ''), { type: 'button', title: est[1], dataset: { local: l.id }, style: { '--tab-color': l.color || '#ffffff' }, onclick: () => { app.local = l.id; mostrarCuentas(); } },
           el('span.punto-estado.' + est[0]), l.nombre, app.revision[l.id] ? el('span.mini-ia', { title: 'En revisión de escaneo' }, icono('ia')) : null);
       }));
   });
@@ -114,7 +116,10 @@ function mostrarCuentas() {
     form, panel, local, cuenta, config: app.config,
     revision: rev,
     alCambiar: () => {
-      if (!app.sucio.has(app.local)) { app.sucio.add(app.local); const t = $('.local-tab.activa .punto-estado'); if (t) t.className = 'punto-estado sin-guardar'; }
+      const id = app.local;
+      app.version[id] = (app.version[id] || 0) + 1;
+      if (!app.sucio.has(id)) { app.sucio.add(id); const t = $('.local-tab.activa .punto-estado'); if (t) t.className = 'punto-estado sin-guardar'; }
+      programarAutoguardado(id);
       dibujarGrupos();
     },
     alGuardar: guardar,
@@ -166,17 +171,20 @@ function vistaCierre() {
         el('div', el('span.etq', 'Nequi recibido'), el('strong', pesos(k.nequi))),
         el('div', el('span.etq', 'Fiado'), el('strong', pesos(k.fiado))),
         el('div', el('span.etq', 'Sacado por Irma'), el('strong', pesos(k.irma))),
-        el('div.suma', el('span.etq', 'Nequi + fiado + Irma'), el('strong', pesos(k.nequiFiadoIrma))))),
+        el('div', el('span.etq', 'Pagado en facturas'), el('strong', pesos(k.facturas))),
+        el('div', { title: 'Casillas que no son Nequi, fiado, Irma ni facturas' }, el('span.etq', 'Otros (sin clasificación)'), el('strong', pesos(k.otrosCaja))),
+        el('div.suma', el('span.etq', 'Total que no está en caja'), el('strong', pesos(k.totalFueraCaja)))),
+      el('p.ayuda', 'Se clasifica por el nombre de cada casilla: Nequi…, Fiado…, Irma…, …factura…; todo lo demás va a "Otros".')),
     el('div.tarjeta',
       el('h2', 'Por grupo'),
       el('div.tabla-scroll', el('table.datos',
-        el('thead', el('tr', ['Grupo', 'Billetes 100k + 50k', 'Billetes 20k + 10k', 'Efectivo', 'Nequi', 'Fiado', 'Irma', 'Ventas', 'Falta / sobra'].map((h, i) => el('th' + (i ? '.num' : ''), h)))),
+        el('thead', el('tr', ['Grupo', 'Billetes 100k + 50k', 'Billetes 20k + 10k', 'Efectivo', 'Nequi', 'Fiado', 'Irma', 'Facturas', 'Otros', 'Ventas', 'Falta / sobra'].map((h, i) => el('th' + (i ? '.num' : ''), h)))),
         el('tbody', k.grupos.map((g) => el('tr',
           el('td', el('strong', g.nombre), el('span.ayuda', ' · ', g.locales.join(' + '))),
           el('td.num', `${(g.billetes[100000] || 0)} + ${(g.billetes[50000] || 0)} · ${pesos(g.b100y50)}`),
           el('td.num', `${(g.billetes[20000] || 0)} + ${(g.billetes[10000] || 0)} · ${pesos(g.b20y10)}`),
-          el('td.num', pesos(g.efectivo)), el('td.num', pesos(g.nequi)), el('td.num', pesos(g.fiado)), el('td.num', pesos(g.irma)), el('td.num', pesos(g.venta)), el('td.num', el('span.' + (g.faltaSobra < 0 ? 'neg' : 'pos'), pesosSigno(g.faltaSobra)))))),
-        el('tfoot', el('tr', el('td', 'Total'), el('td.num', pesos(k.altos)), el('td.num', pesos(k.bajos)), el('td.num', pesos(k.efectivo)), el('td.num', pesos(k.nequi)), el('td.num', pesos(k.fiado)), el('td.num', pesos(k.irma)), el('td.num', pesos(k.venta)), el('td.num', pesosSigno(k.faltaSobra))))))));
+          el('td.num', pesos(g.efectivo)), el('td.num', pesos(g.nequi)), el('td.num', pesos(g.fiado)), el('td.num', pesos(g.irma)), el('td.num', pesos(g.facturas)), el('td.num', pesos(g.otros)), el('td.num', pesos(g.venta)), el('td.num', el('span.' + (g.faltaSobra < 0 ? 'neg' : 'pos'), pesosSigno(g.faltaSobra)))))),
+        el('tfoot', el('tr', el('td', 'Total'), el('td.num', pesos(k.altos)), el('td.num', pesos(k.bajos)), el('td.num', pesos(k.efectivo)), el('td.num', pesos(k.nequi)), el('td.num', pesos(k.fiado)), el('td.num', pesos(k.irma)), el('td.num', pesos(k.facturas)), el('td.num', pesos(k.otrosCaja)), el('td.num', pesos(k.venta)), el('td.num', pesosSigno(k.faltaSobra))))))));
 }
 
 /** Pinta el fondo de la página con el color de la pestaña abierta (para identificarla de un vistazo). */
@@ -203,6 +211,48 @@ function dibujarGrupos() {
       el('div', el('span.etq', 'Billetes de 20 y 10'), el('span', pesos(g.b20y10)))))));
 }
 
+// ---------- Guardado automático ----------
+// Las cuentas llenadas a mano se guardan solas ~1 segundo después de cada cambio.
+// Las que vienen de un escaneo NO: la revisión es obligatoria ("Confirmar y guardar").
+const temporizadores = {};
+app.version = {};
+function programarAutoguardado(id) {
+  if (app.revision[id]) return;
+  clearTimeout(temporizadores[id]);
+  const fecha = app.fecha;
+  temporizadores[id] = setTimeout(() => guardarSilencioso(id, fecha), 1000);
+}
+async function guardarSilencioso(id, fecha = app.fecha) {
+  clearTimeout(temporizadores[id]);
+  delete temporizadores[id];
+  if (!app.dia || app.dia.fecha !== fecha || !app.sucio.has(id) || app.revision[id]) return true;
+  const cuenta = app.dia.cuentas[id];
+  const version = app.version[id] || 0;
+  try {
+    const r = await api(`/cuenta/${id}/${fecha}`, { method: 'PUT', body: { datos: cuenta.datos } });
+    cuenta.guardada = true;
+    cuenta.actualizado = r.actualizado;
+    if ((app.version[id] || 0) === version) {
+      app.sucio.delete(id);
+      const tab = document.querySelector(`.local-tab[data-local="${id}"] .punto-estado`);
+      if (tab) tab.className = 'punto-estado ' + (r.pendientes && r.pendientes.length ? 'incompleta' : 'completa');
+    }
+    if (id === app.local && editor && editor.refrescar) editor.refrescar();
+    return true;
+  } catch (e) {
+    aviso('No se pudo guardar automáticamente: ' + e.message, 'error', { duracion: 10000 });
+    return false;
+  }
+}
+/** Guarda ya todo lo que esté esperando el guardado automático (antes de cambiar de fecha, de vista o de cerrar). */
+app.guardarPendientes = async function guardarPendientes() {
+  const ids = [...new Set([...Object.keys(temporizadores), ...[...app.sucio].filter((id) => !app.revision[id])])];
+  let ok = true;
+  for (const id of ids) ok = (await guardarSilencioso(id)) && ok;
+  return ok;
+};
+app.hayRevisionPendiente = () => Object.keys(app.revision).length > 0;
+
 async function guardar() {
   const id = app.local;
   const datos = app.dia.cuentas[id].datos;
@@ -225,7 +275,18 @@ async function guardar() {
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && app.vista === 'cuentas') { e.preventDefault(); guardar(); }
 });
-window.addEventListener('beforeunload', (e) => { if (app.sucio.size) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => {
+  // Lo llenado a mano se envía al servidor aunque la ventana se esté cerrando.
+  if (app.dia) {
+    for (const id of app.sucio) {
+      if (app.revision[id]) continue;
+      const cuerpo = new Blob([JSON.stringify({ datos: app.dia.cuentas[id].datos })], { type: 'application/json' });
+      navigator.sendBeacon(`/api/cuenta/${id}/${app.dia.fecha}`, cuerpo);
+    }
+  }
+  // Un escaneo sin confirmar sí se avisa (la app de escritorio muestra la pregunta).
+  if (app.hayRevisionPendiente()) { e.preventDefault(); e.returnValue = ''; }
+});
 
 // ---------- escaneos ----------
 /** Convierte cualquier imagen (PNG, WebP, JPEG grande…) a JPEG de máximo 1.500 px antes de subirla. */
@@ -348,7 +409,8 @@ function conectarWS() {
       if (datos.estado === 'error') aviso(`No se pudo leer la hoja de ${quien}: ${datos.error || ''}`, 'error');
       if (datos.estado === 'sin_clave') aviso('Falta configurar la clave de la API de Claude. Las fotos quedan en cola.', 'error', { accion: { texto: 'Configurar', fn: () => app.ir('config') } });
     } else if (tipo === 'cuenta') {
-      if (datos.fecha === app.fecha && !app.sucio.has(datos.local) && app.vista === 'cuentas') { await app.cargarDia(); mostrarCuentas(); }
+      const escribiendo = document.activeElement && document.activeElement.matches && document.activeElement.matches('input, textarea, select');
+      if (datos.fecha === app.fecha && datos.local !== app.local && !app.sucio.has(datos.local) && !app.sucio.has(app.local) && !escribiendo && app.vista === 'cuentas') { await app.cargarDia(); mostrarCuentas(); }
     } else if (tipo === 'notas') {
       if (app.dia && datos.fecha === app.fecha) { await app.cargarDia(); if (app.vista === 'cuentas') mostrarCuentas(); }
       if (app.vista === 'notas') vistaNotas.mostrar($('#vista'), app);

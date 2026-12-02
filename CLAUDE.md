@@ -108,6 +108,9 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Electron no se probó en el entorno de desarrollo (sin binario); el servidor + interfaz sí (Playwright).
 - Instalador Windows: electron-builder (NSIS) armado por GitHub Actions en cada push a main (Release v<version de package.json>). jscanify/OpenCV van copiados en `public/vendor` (no como dependencia: arrastraba canvas/jsdom).
 - `PF_SIMULAR_IA=archivo.json` simula la lectura sin llamar a la API.
+- Guardado (v0.11): las cuentas llenadas a mano se guardan solas ~1 s después de cada cambio (`guardarSilencioso`, sin redibujar para no quitar el foco); las de un escaneo NO (revisión obligatoria: "Confirmar y guardar"). Al cerrar la ventana lo pendiente se envía con `navigator.sendBeacon` (POST /api/cuenta/...). Electron solo pregunta al cerrar si hay un escaneo sin confirmar (`will-prevent-unload`). El servidor escribe al disco antes de responder; `db.guardar` reintenta si Windows tiene el archivo ocupado y nunca tumba el servidor. `test/servidor.test.js` guarda, reinicia y vuelve a leer.
+- Guiado: Enter salta precios/nombres ya escritos (se llenan cantidades). OJO: `select()` en una casilla sin foco la re-enfoca (causaba un rebote infinito de foco hasta v0.10.5).
+- Dinero sacado de caja: casillas extra por local (`conceptosFueraCajaPorLocal`; Terminal Pollo: "Pagado en facturas"). El cierre y el análisis clasifican por nombre: nequi / fiado / irma / facturas (contiene "factura") / otros. El análisis muestra TODO lo agregado: cada casilla de caja, dinero adicional, compras y costos, gastos por concepto, productos nuevos y locales sin unidad de gasto.
 - OJO (bug corregido en v0.10.2): el filtro `soloPC` de la interfaz NO debe aplicarse a `/api/*`; el celular entra desde otra IP y usa `/api/movil` con token. Las pruebas desde localhost no lo detectan: `test/servidor.test.js` prueba desde la IP de red.
 
 ## Pendiente por configurar

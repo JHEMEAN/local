@@ -15,7 +15,8 @@ export async function mostrar(v, app) {
       app.config = await api('/config', { method: 'PUT', body: cfg });
       sucio = false; barra.classList.remove('visible');
       aviso('Configuración guardada. Las cuentas nuevas usan estos precios.', 'ok');
-      app.dia = null;
+      await app.guardarPendientes();
+      if (!app.hayRevisionPendiente()) app.dia = null; // se recarga con la configuración nueva sin perder nada
     } catch (e) { aviso('No se pudo guardar: ' + e.message, 'error'); }
   };
   const barra = el('div.barra-guardar', el('span', 'Hay cambios sin guardar'), el('button.btn.btn-rojo', { type: 'button', onclick: guardar }, icono('guardar'), 'Guardar configuración'));
@@ -121,8 +122,13 @@ export async function mostrar(v, app) {
 
       el('section.tarjeta',
         el('div.tarjeta-cab', el('h2', 'Caja')),
-        el('label.campo', el('span.etq', 'Casillas de "dinero sacado de caja" (separadas por coma). Nequi, Fiado e Irma se suman en el cierre.'),
-          el('input.c.texto', { type: 'text', value: cfg.conceptosFueraCaja.join(', '), oninput: (e) => { cfg.conceptosFueraCaja = e.target.value.split(',').map((s) => s.trim()).filter(Boolean); marcar(); } }))),
+        el('label.campo', el('span.etq', 'Casillas de "dinero sacado de caja" en todos los locales (separadas por coma)'),
+          el('input.c.texto', { type: 'text', value: cfg.conceptosFueraCaja.join(', '), oninput: (e) => { cfg.conceptosFueraCaja = e.target.value.split(',').map((s) => s.trim()).filter(Boolean); marcar(); } })),
+        el('h3', 'Casillas extra por local'),
+        el('div.lista-grupos', cfg.locales.filter((l) => l.tipo !== 'arqueo').map((l) => el('label.campo', el('span.etq', l.nombre),
+          el('input.c.texto', { type: 'text', placeholder: 'Ej: Pagado en facturas', value: ((cfg.conceptosFueraCajaPorLocal || {})[l.id] || []).join(', '),
+            oninput: (e) => { cfg.conceptosFueraCajaPorLocal = cfg.conceptosFueraCajaPorLocal || {}; cfg.conceptosFueraCajaPorLocal[l.id] = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); marcar(); } })))),
+        el('p.ayuda', 'En el cierre se suman por el nombre de la casilla: Nequi…, Fiado…, Irma…, …factura…; lo demás va a "Otros". El análisis muestra todas las casillas, también las que se agreguen en una cuenta del día.')),
 
       el('section.tarjeta',
         el('div.tarjeta-cab', el('h2', 'Respaldo automático')),

@@ -76,7 +76,7 @@
 
   function configPorDefecto() {
     return {
-      version: 9,
+      version: 10,
       negocio: 'Punto Fresco',
       grupos: gruposPorDefecto(),
       locales: [
@@ -94,6 +94,8 @@
       billetes: BILLETES.slice(),
       monedas: MONEDAS.slice(),
       conceptosFueraCaja: ['Nequi', 'Nequi', 'Nequi', 'Nequi', 'Nequi', 'Fiado', 'Irma', 'Otros', 'Otros'],
+      // Casillas fijas extra de "dinero sacado de caja" para un local (se agregan antes de "Otros").
+      conceptosFueraCajaPorLocal: { terminal: ['Pagado en facturas'] },
       // Color de fondo de la pestaña del cierre definitivo (cada local tiene el suyo en locales[].color).
       colorCierre: '#eef0f4',
       // Gastos fijos mensuales (para la ganancia). Terminal y Mecato comparten los gastos del Grupo 2.
@@ -141,7 +143,7 @@
       llevadoOtros: null,
       envios: enviosVacios(config, local),
       ventasAnotadas: [], // "VENTA" anotada en la hoja: solo para comparar al final
-      fueraCaja: config.conceptosFueraCaja.map((c) => ({ concepto: c, valor: null })),
+      fueraCaja: conceptosCaja(config, local.id).map((c) => ({ concepto: c, valor: null })),
       adicionalCaja: [{ concepto: 'Abono de fiado', valor: null }, { concepto: 'Adelanto', valor: null }, { concepto: 'Otros', valor: null }],
       arqueo: arqueoVacio(config),
       facturasPescado: [], // { pescado, valor } — lo que costó cada tanda; los kilos se calculan con el precio por kilo
@@ -180,6 +182,13 @@
         datos.fueraCaja.splice(i, 0, ...[...Array(NEQUI_FIJOS - nequis)].map(() => ({ concepto: 'Nequi', valor: null })));
       }
     }
+    if (Array.isArray(datos.fueraCaja) && config && local) {
+      for (const extra of (config.conceptosFueraCajaPorLocal || {})[local.id] || []) {
+        if (datos.fueraCaja.some((x) => String(x.concepto || '').trim().toLowerCase() === extra.toLowerCase())) continue;
+        const i = datos.fueraCaja.findIndex((x) => /^otro/i.test(String(x.concepto || '')));
+        datos.fueraCaja.splice(i >= 0 ? i : datos.fueraCaja.length, 0, { concepto: extra, valor: null });
+      }
+    }
     if (datos.tipo === 'tienda') return datos;
     if (!Array.isArray(datos.envios)) {
       datos.envios = enviosVacios(config, local);
@@ -198,6 +207,15 @@
     return datos;
   }
 
+  /** Casillas de "dinero sacado de caja" de un local: las generales + las extra del local (antes de "Otros"). */
+  function conceptosCaja(config, localId) {
+    const base = (config.conceptosFueraCaja || []).slice();
+    const extra = ((config.conceptosFueraCajaPorLocal || {})[localId] || []).filter((x) => !base.includes(x));
+    const i = base.findIndex((x) => /^otro/i.test(x));
+    base.splice(i >= 0 ? i : base.length, 0, ...extra);
+    return base;
+  }
+
   function arqueoVacio(config) {
     return {
       billetes: config.billetes.map((d) => ({ denominacion: d, cantidad: null })),
@@ -207,5 +225,5 @@
     };
   }
 
-  return { NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
+  return { conceptosCaja, NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
 });

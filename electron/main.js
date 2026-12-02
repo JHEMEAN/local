@@ -33,6 +33,15 @@ if (!app.requestSingleInstanceLock()) {
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
     ventana.once('ready-to-show', () => ventana.show());
+    // La página pide confirmar solo si hay un escaneo sin confirmar; lo llenado a mano ya se guardó.
+    ventana.webContents.on('will-prevent-unload', (e) => {
+      const r = dialog.showMessageBoxSync(ventana, {
+        type: 'question', buttons: ['Salir de todas formas', 'Quedarme'], defaultId: 1, cancelId: 1,
+        title: 'Punto Fresco', message: 'Hay un escaneo sin confirmar.',
+        detail: 'Lo que escribiste a mano ya está guardado. El escaneo sin confirmar se puede volver a abrir desde Escaneos.',
+      });
+      if (r === 0) e.preventDefault(); // preventDefault aquí = ignorar el aviso y cerrar
+    });
     ventana.loadURL(`http://localhost:${servidor.puerto}/`);
     // Enlaces externos (ej. abrir la foto) en el navegador del sistema.
     ventana.webContents.setWindowOpenHandler(({ url }) => {
