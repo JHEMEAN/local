@@ -164,8 +164,9 @@ test('Mercado en dos fotos: se suman, los cortes a lo largo cuentan 0,5 y no se 
   assert.strictEqual(c.partidos.cantidad, 4.5);
   assert.strictEqual(fila(c.sobraEnteros.filas, 23000).cantidad, 3);
   assert.strictEqual(prod(c.sobraPartido, 'Medios pernil de 10').cantidad, 3);
-  assert.strictEqual(prod(c.sobraPartido, 'Pechugas de 11').cantidad, 3);
-  assert.strictEqual(r2.marcas['sobraPartido.6.cantidad'], 'media'); // "pechugas" sin tamaño: dudoso
+  assert.strictEqual(prod(c.sobraPartido, 'Pechugas de 12').cantidad, 3); // "pechugas" sin tamaño = la de 12
+  const i12 = c.sobraPartido.findIndex((x) => x.nombre === 'Pechugas de 12');
+  assert.strictEqual(r2.marcas[`sobraPartido.${i12}.cantidad`], 'media'); // queda con la confianza que dio la lectura
   const r = C.calcular(c);
   assert.strictEqual(r.fueraCaja, 67000 + 225000);
   assert.strictEqual(r.adicionalCaja, 105000);
@@ -369,4 +370,17 @@ test('Un local nuevo sin unidad de gastos igual entra en la ganancia, y un produ
   const a = C.conGastos(C.analizar([{ local: 'nuevo', fecha: '2026-12-01', datos: c }], cfg2), []);
   assert.ok(a.gananciaPorUnidad.some((u) => u.locales.includes('nuevo') && u.venta === 46000 + 45000));
   assert.ok(a.productos.some((p) => p.nombre === 'Huevos' && p.traido === 3));
+});
+
+test('Pechugas: en la sobra partido solo quedan la de 11 (11.000) y la de 12 (12.000); "Pago de fiado"', () => {
+  for (const id of ['mercado', 'terminal', 'principal']) {
+    const pech = config.precios[id].partido.filter((x) => /^pechugas? de/i.test(x.nombre));
+    assert.deepStrictEqual(pech.map((x) => [x.nombre, x.precio]), [['Pechugas de 11', 11000], ['Pechugas de 12', 12000]], id);
+  }
+  const c = P.cuentaVacia(config, local('mercado'));
+  assert.strictEqual(c.adicionalCaja[0].concepto, 'Pago de fiado');
+  const vieja = P.cuentaVacia(config, local('mercado'));
+  vieja.adicionalCaja[0].concepto = 'Abono de fiado';
+  P.normalizarCuenta(vieja, config, local('mercado'));
+  assert.strictEqual(vieja.adicionalCaja[0].concepto, 'Pago de fiado');
 });

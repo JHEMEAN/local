@@ -48,8 +48,7 @@ export function crearEditor(o) {
       if (extra.alEscribir) extra.alEscribir(valor);
       cambio();
     });
-    // Ojo: select() en una casilla sin foco la vuelve a enfocar; solo se selecciona si sigue teniendo el foco.
-    inp.addEventListener('focus', () => { inp.classList.remove('siguiente'); requestAnimationFrame(() => { if (document.activeElement === inp) inp.select(); }); });
+    inp.addEventListener('focus', () => { inp.classList.remove('siguiente'); });
     inp.addEventListener('blur', () => {
       if (clase !== 'texto') { const v2 = leerRuta(datos, ruta); if (!inp.classList.contains('invalido')) inp.value = numero(v2); }
       if (inp.value.trim() !== '') marcarSiguiente(inp);
@@ -57,8 +56,7 @@ export function crearEditor(o) {
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        const sig = marcarSiguiente(inp);
-        if (sig) sig.focus();
+        marcarSiguiente(inp); // solo resalta la siguiente casilla; no mueve el cursor ni la pantalla
       }
     });
     return inp;
@@ -76,6 +74,16 @@ export function crearEditor(o) {
       el('div.sec-cuerpo', contenido));
   }
 
+  /** Fila final con el total de cantidades y de valor de una tabla (se actualiza al escribir). */
+  function filaTotal(base, campoPrecio, unidad, columnasAntes = 1, columnasDespues = 0) {
+    return el('div.fila.pie',
+      el('span.etq-total', 'Total'),
+      ...Array(Math.max(0, columnasAntes - 1)).fill(0).map(() => el('span')),
+      el('span.suma-cant', { dataset: { sumaCant: base, unidad } }, ''),
+      el('span.total-fila.suma-valor', { dataset: { sumaValor: base, precio: campoPrecio } }, ''),
+      ...Array(columnasDespues).fill(0).map(() => el('span')));
+  }
+
   function tablaPrecios(base, filas, etiqueta) {
     return el('div.tabla.t-precio',
       el('div.fila.cab', el('span', 'Precio'), el('span', 'Cantidad'), el('span.der', 'Total')),
@@ -83,6 +91,7 @@ export function crearEditor(o) {
         casilla(`${base}.${i}.precio`, 'pesos', { etiqueta: `Precio ${etiqueta}` }),
         casilla(`${base}.${i}.cantidad`, 'cant', { etiqueta: `Cantidad de ${etiqueta} a ${numero(f.precio)}` }),
         totalFila(`${base}.${i}`))),
+      filaTotal(base, 'precio', 'pollos'),
       el('button.btn.btn-texto', { type: 'button', onclick: () => { filas.push({ precio: null, cantidad: null }); redibujar(`${base}.${filas.length - 1}.precio`); } }, icono('mas'), 'Agregar otro precio'));
   }
 
@@ -103,6 +112,7 @@ export function crearEditor(o) {
           casilla(`${base}.${i}.compra`, 'pesos', { etiqueta: `Precio de compra de ${f.nombre}`, placeholder: 'Compra' }),
           el('span'), el('span'), el('span')) : null,
       ]),
+      filaTotal(base, 'precio', 'unidades', 2, 1),
       el('div.acciones-fila',
         el('button.btn.btn-texto', { type: 'button', onclick: () => { filas.push({ nombre: '', precio: null, compra: null, especial: false, cantidad: null, nuevo: true }); redibujar(`${base}.${filas.length - 1}.nombre`); } }, icono('mas'), 'Agregar producto'),
         conCompra ? el('button.btn.btn-texto', { type: 'button', onclick: () => { filas.push({ nombre: '', precio: null, compra: null, especial: true, cantidad: null, nuevo: true }); redibujar(`${base}.${filas.length - 1}.nombre`); } }, icono('estrella'), 'Agregar producto especial') : null));
@@ -159,7 +169,8 @@ export function crearEditor(o) {
         e.enteros.map((f, j) => el('div.fila',
           casilla(`${base}.enteros.${j}.precio`, 'pesos', { etiqueta: 'Precio del pollo enviado' }),
           casilla(`${base}.enteros.${j}.cantidad`, 'cant', { etiqueta: 'Pollos enviados' }),
-          totalFila(`${base}.enteros.${j}`)))) : null,
+          totalFila(`${base}.enteros.${j}`))),
+        filaTotal(`${base}.enteros`, 'precio', 'pollos')) : null,
       e.piezas.length ? el('div.tabla.t-prod',
         el('div.fila.cab', el('span', 'Pieza'), el('span', 'Precio'), el('span', 'Cantidad'), el('span.der', 'Total'), el('span')),
         e.piezas.map((f, j) => el('div.fila',
@@ -206,6 +217,7 @@ export function crearEditor(o) {
             casilla(`ventas.${i}.cantidad`, 'cant', { etiqueta: `Cantidad de ${v.producto || 'producto'}` }),
             casilla(`ventas.${i}.valor`, 'pesos', { etiqueta: `Valor de ${v.producto || 'producto'}` }),
             el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', title: 'Quitar', onclick: () => { ventas.splice(i, 1); redibujar(); cambio(); } }, icono('basura')))),
+          ventas.length ? filaTotal('ventas', 'valor', 'productos', 1, 1) : null,
           el('button.btn.btn-texto', { type: 'button', onclick: () => { ventas.push({ producto: '', cantidad: null, valor: null }); redibujar(`ventas.${ventas.length - 1}.producto`); } }, icono('mas'), 'Agregar venta'))));
       partes.push(seccion(k++, 'Ventas que no están en caja', 'Nequi, fiados y otros.', 'fueraCaja',
         tablaConceptos('fueraCaja', datos.fueraCaja || (datos.fueraCaja = []), 'Agregar otro'),
@@ -293,9 +305,11 @@ export function crearEditor(o) {
     partes.push(seccion(k++, 'Arqueo de caja', 'Cuenta los billetes y monedas. Si se contó de otra forma, escribe el total contado abajo.', 'hayEfectivo',
       el('div.dos-col',
         el('div', el('h4', 'Billetes'), el('div.tabla.t-denom',
-          a.billetes.map((b, i) => el('div.fila', el('span.denom', pesos(b.denominacion)), casilla(`arqueo.billetes.${i}.cantidad`, 'cant', { etiqueta: `Billetes de ${numero(b.denominacion)}` }), totalFila(`arqueo.billetes.${i}`, 'denominacion'))))),
+          a.billetes.map((b, i) => el('div.fila', el('span.denom', pesos(b.denominacion)), casilla(`arqueo.billetes.${i}.cantidad`, 'cant', { etiqueta: `Billetes de ${numero(b.denominacion)}` }), totalFila(`arqueo.billetes.${i}`, 'denominacion'))),
+          filaTotal('arqueo.billetes', 'denominacion', 'billetes'))),
         el('div', el('h4', 'Monedas'), el('div.tabla.t-denom',
-          a.monedas.map((m, i) => el('div.fila', el('span.denom', pesos(m.denominacion)), casilla(`arqueo.monedas.${i}.cantidad`, 'cant', { etiqueta: `Monedas de ${numero(m.denominacion)}` }), totalFila(`arqueo.monedas.${i}`, 'denominacion')))))),
+          a.monedas.map((m, i) => el('div.fila', el('span.denom', pesos(m.denominacion)), casilla(`arqueo.monedas.${i}.cantidad`, 'cant', { etiqueta: `Monedas de ${numero(m.denominacion)}` }), totalFila(`arqueo.monedas.${i}`, 'denominacion'))),
+          filaTotal('arqueo.monedas', 'denominacion', 'monedas')))),
       el('div.par',
         el('label', el('span.etq', 'O total contado sin arqueo'), casilla('arqueo.totalDirecto', 'pesos', { etiqueta: 'Total contado sin arqueo' })),
         el('div.mini-total', el('span.etq', 'Billetes + monedas'), total('arqueo.contado'))),
@@ -328,11 +342,7 @@ export function crearEditor(o) {
     for (const i of lista) i.classList.remove('siguiente');
     const idx = lista.indexOf(actual);
     const sig = lista[idx + 1] || null;
-    if (sig) {
-      sig.classList.add('siguiente');
-      const r = sig.getBoundingClientRect();
-      if (r.bottom > window.innerHeight - 40 || r.top < 120) sig.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }
+    if (sig) sig.classList.add('siguiente');
     return sig;
   }
   function marcarInicio() {
@@ -348,6 +358,18 @@ export function crearEditor(o) {
       const v = leerRuta(r, s.dataset.calc);
       s.textContent = typeof v === 'number' ? pesos(v) : '—';
       s.classList.toggle('cero', !v);
+    }
+    // Totales al final de cada tabla: cuántos (pollos, piezas, billetes…) y cuánto valen.
+    for (const s of $$('[data-suma-cant]', o.form)) {
+      const lista = leerRuta(datos, s.dataset.sumaCant) || [];
+      const cant = lista.reduce((t, f) => t + (Number(f.cantidad) || 0), 0);
+      s.textContent = cant ? `${numero(cant)} ${s.dataset.unidad}` : '';
+    }
+    for (const s of $$('[data-suma-valor]', o.form)) {
+      const lista = leerRuta(datos, s.dataset.sumaValor) || [];
+      const campo = s.dataset.precio;
+      const v = lista.reduce((t, f) => t + (campo === 'valor' ? (Number(f.valor) || 0) : (Number(f[campo]) || 0) * (Number(f.cantidad) || 0)), 0);
+      s.textContent = v ? pesos(v) : '';
     }
     for (const s of $$('[data-fila]', o.form)) {
       const f = leerRuta(datos, s.dataset.fila);

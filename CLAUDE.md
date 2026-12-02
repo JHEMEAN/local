@@ -84,7 +84,8 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Venta de pescado = pescado que sobró ayer (automático) + traído hoy − sobra hoy. Ganancia = venta − facturas.
 - Facturas de pescado por tanda (`facturasPescado`): kilos = valor / precio por kilo (precio de compra del producto; si no hay, el de venta). Ej. factura de trucha de 200.000 a 20.000/kg = 10 kg.
 - El costo del pescado sale solo de las facturas (no de precio de compra × cantidad).
-- Precios (v5): pechugas 12.000 (todas las pechugas; si la hoja trae otro precio escrito, el escáner usa ese), pechugas con alas 15.000, bagre 14.000.
+- Precios (v5): pechugas 12.000, pechugas con alas 15.000, bagre 14.000. Sobra partido (v11): solo "Pechugas de 11" (11.000) y "Pechugas de 12" (12.000); "pechugas" sin tamaño = la de 12. Si la hoja trae otro precio escrito, el escáner usa ese.
+- Dinero adicional: la casilla fija se llama "Pago de fiado" (antes "Abono de fiado").
 - Compra del pescado por kilo (v6): trucha 20.000, bagre 12.000, cabezas 4.000.
 
 ## Costo del pollo (v6)
@@ -109,7 +110,8 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Instalador Windows: electron-builder (NSIS) armado por GitHub Actions en cada push a main (Release v<version de package.json>). jscanify/OpenCV van copiados en `public/vendor` (no como dependencia: arrastraba canvas/jsdom).
 - `PF_SIMULAR_IA=archivo.json` simula la lectura sin llamar a la API.
 - Guardado (v0.11): las cuentas llenadas a mano se guardan solas ~1 s después de cada cambio (`guardarSilencioso`, sin redibujar para no quitar el foco); las de un escaneo NO (revisión obligatoria: "Confirmar y guardar"). Al cerrar la ventana lo pendiente se envía con `navigator.sendBeacon` (POST /api/cuenta/...). Electron solo pregunta al cerrar si hay un escaneo sin confirmar (`will-prevent-unload`). El servidor escribe al disco antes de responder; `db.guardar` reintenta si Windows tiene el archivo ocupado y nunca tumba el servidor. `test/servidor.test.js` guarda, reinicia y vuelve a leer.
-- Guiado: Enter salta precios/nombres ya escritos (se llenan cantidades). OJO: `select()` en una casilla sin foco la re-enfoca (causaba un rebote infinito de foco hasta v0.10.5).
+- Guiado (v0.12): SOLO cambia el color de la casilla siguiente; no mueve la pantalla, no enfoca ni selecciona, sin animación. Enter salta precios/nombres ya escritos (se llenan cantidades).
+- Cada tabla de la cuenta termina con una fila de total: cuántos (pollos, piezas, billetes, monedas, productos) y cuánto valen. OJO: `select()` en una casilla sin foco la re-enfoca (causaba un rebote infinito de foco hasta v0.10.5).
 - Dinero sacado de caja: casillas extra por local (`conceptosFueraCajaPorLocal`; Terminal Pollo: "Pagado en facturas"). El cierre y el análisis clasifican por nombre: nequi / fiado / irma / facturas (contiene "factura") / otros. El análisis muestra TODO lo agregado: cada casilla de caja, dinero adicional, compras y costos, gastos por concepto, productos nuevos y locales sin unidad de gasto.
 - OJO (bug corregido en v0.10.2): el filtro `soloPC` de la interfaz NO debe aplicarse a `/api/*`; el celular entra desde otra IP y usa `/api/movil` con token. Las pruebas desde localhost no lo detectan: `test/servidor.test.js` prueba desde la IP de red.
 

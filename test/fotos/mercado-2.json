@@ -45,12 +45,12 @@
  ],
  "dinero_adicional": [
   {
-   "concepto": "Abono Cliente",
+   "concepto": "Pago de fiado Cliente",
    "valor": 100000,
    "confianza": "alta"
   },
   {
-   "concepto": "Abono",
+   "concepto": "Pago de fiado",
    "valor": 5000,
    "confianza": "alta"
   }

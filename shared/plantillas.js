@@ -31,7 +31,7 @@
   ];
   const PARTIDO_PRINCIPAL = [
     p('Medios pernil de 9', 9000), p('Medios pernil de 10', 10000, { alias: ['piernas', 'medios de pernil'] }), p('Cuartos', 5000), p('Medios a lo largo', 12000),
-    p('Pechugas de 11', 12000), p('Pechugas de 12', 12000, { alias: ['pechugas'] }), p('Alas', 3000), p('Menudencias', 2000),
+    p('Pechugas de 11', 11000), p('Pechugas de 12', 12000, { alias: ['pechugas'] }), p('Alas', 3000), p('Menudencias', 2000),
     p('Bandejas', 8000), p('Trucha', 22000, { compra: 20000 }), p('Bagre', 14000, { compra: 12000 }), p('Cabezas de pescado', 7000, { compra: 4000 }),
     p('Para partir', 21000), p('Tilapia', 16000), p('Cachama', 15000),
   ];
@@ -42,7 +42,7 @@
   const PARTIDO_SATELITE = [
     p('Medios pernil de 9', 9000), p('Medios pernil de 10', 10000, { alias: ['piernas', 'medios de pernil'] }), p('Cuartos', 5000),
     p('Medios a lo largo de 11', 11000), p('Medios a lo largo de 12', 12000),
-    p('Pechugas de 10', 12000), p('Pechugas de 11', 12000, { alias: ['pechugas'] }), p('Alas', 3000), p('Menudencias', 2000),
+    p('Pechugas de 11', 11000), p('Pechugas de 12', 12000, { alias: ['pechugas'] }), p('Alas', 3000), p('Menudencias', 2000),
     p('Bandejas', 7000, { especial: true }), p('Bagre', 14000, { compra: 12000 }), p('Trucha', 22000, { compra: 20000 }),
   ];
 
@@ -76,7 +76,7 @@
 
   function configPorDefecto() {
     return {
-      version: 10,
+      version: 11,
       negocio: 'Punto Fresco',
       grupos: gruposPorDefecto(),
       locales: [
@@ -144,7 +144,7 @@
       envios: enviosVacios(config, local),
       ventasAnotadas: [], // "VENTA" anotada en la hoja: solo para comparar al final
       fueraCaja: conceptosCaja(config, local.id).map((c) => ({ concepto: c, valor: null })),
-      adicionalCaja: [{ concepto: 'Abono de fiado', valor: null }, { concepto: 'Adelanto', valor: null }, { concepto: 'Otros', valor: null }],
+      adicionalCaja: [{ concepto: 'Pago de fiado', valor: null }, { concepto: 'Adelanto', valor: null }, { concepto: 'Otros', valor: null }],
       arqueo: arqueoVacio(config),
       facturasPescado: [], // { pescado, valor } — lo que costó cada tanda; los kilos se calculan con el precio por kilo
       pescadoAyer: { valor: null, manual: false }, // pescado que sobró el día anterior (se llena solo)
@@ -199,6 +199,7 @@
     }
     delete datos.lleva;
     for (const e of enviosVacios(config, local)) if (!datos.envios.some((x) => x.destino === e.destino)) datos.envios.push(e);
+    for (const x of datos.adicionalCaja || []) if (/^abono de fiado$/i.test(String(x.concepto || '').trim())) x.concepto = 'Pago de fiado';
     if (!Array.isArray(datos.ventasAnotadas)) datos.ventasAnotadas = [];
     if (!Array.isArray(datos.facturasPescado)) datos.facturasPescado = [];
     if (!datos.pescadoAyer) datos.pescadoAyer = { valor: null, manual: false };

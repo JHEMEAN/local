@@ -74,6 +74,23 @@ function leerConfig() {
     c.version = 9;
     guardarConfig(c);
   }
+  if ((c.version || 1) < 11) {
+    // v11: en la sobra partido solo quedan "Pechugas de 11" (11.000) y "Pechugas de 12" (12.000).
+    // La que se llamaba "Pechugas de 10" valía 12.000: pasa a ser la de 12.
+    for (const pr of Object.values(c.precios || {})) {
+      const lista = pr.partido || [];
+      const i = lista.findIndex((x) => /^pechugas? de \d+$/i.test(String(x.nombre || '').trim()));
+      if (i < 0) continue;
+      const nuevas = [
+        { nombre: 'Pechugas de 11', precio: 11000, compra: null, especial: false, pescado: false, alias: [] },
+        { nombre: 'Pechugas de 12', precio: 12000, compra: null, especial: false, pescado: false, alias: ['pechugas'] },
+      ];
+      pr.partido = lista.filter((x) => !/^pechugas? de \d+$/i.test(String(x.nombre || '').trim()));
+      pr.partido.splice(i, 0, ...nuevas);
+    }
+    c.version = 11;
+    guardarConfig(c);
+  }
   if ((c.version || 1) < 10) {
     // v10: "Pagado en facturas" como casilla fija de dinero sacado de caja en Terminal Pollo
     c.conceptosFueraCajaPorLocal = c.conceptosFueraCajaPorLocal || { terminal: ['Pagado en facturas'] };

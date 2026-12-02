@@ -15,11 +15,11 @@ Cómo escriben:
 - "p" o "pollo" = pollo entero. "4p25" o "4 pollo 25$" = 4 pollos de 25.000. Un número de 2 cifras junto a un pollo es el precio en miles ("23" o "23$" -> 23000). "$" después de un número suele significar "mil".
 - Listas de pollos al inicio de la hoja = pollos entregados al local. Si hay varias listas o la misma fila repetida, transcribe CADA fila tal como está (no las sumes).
 - "Sobra", "sobró" = lo que quedó al final del día: pollos enteros (con su precio) y piezas o partido.
-- Piezas comunes: para partir, medios pernil de 9 o de 10 (también escriben "piernas" o "medios de pernil"), cuartos, medios a lo largo, pechugas, alas, menudencias, bandejas, trucha, bagre, tilapia, cachama, cabezas de pescado.
+- Piezas comunes: para partir, medios pernil de 9 o de 10 (también escriben "piernas" o "medios de pernil"), cuartos, medios a lo largo, pechugas de 11 o de 12 (si solo dice "pechugas", es la de 12), alas, menudencias, bandejas, trucha, bagre, tilapia, cachama, cabezas de pescado.
 - "Corte", "cortes" o "partidos" = pollos que se partieron hoy (ej. "Corte 5 de 23" -> 5). Si dice "corte a lo largo" o "a lo largo", va aparte en pollos_partidos_a_lo_largo (cuenta de pollos, sin multiplicar).
 - "Debe <nombre> <valor>" o "fiado" = venta fiada: va en fuera_caja con concepto "Fiado <nombre>".
 - "Nequi", "paga a Nequi" = pago por Nequi: va en fuera_caja con concepto "Nequi".
-- "Paga <valor> de ayer", "abono", "paga lo que debía" = dinero adicional (abono de fiado): va en dinero_adicional con concepto "Abono <nombre si aparece>".
+- "Paga <valor> de ayer", "abono", "paga lo que debía" = dinero adicional (pago de un fiado): va en dinero_adicional con concepto "Pago de fiado <nombre si aparece>".
 - "Base", "Base C", "Base IN", "base completa" = dinero que se deja en caja. IGNÓRALO por completo.
 - Una sección "VENTA" con productos (ej. "VENTA. 5 pechugas, 1 pollo 23") es lo que la persona anotó como vendido: NO es entrega ni sobra. Va solo en ventas_anotadas (se compara al final).
 - Hoja del mecato (tienda): lista de productos vendidos con su valor; a veces con una cantidad delante (ej. "5 Tumix 1500" -> cantidad 5, valor 1500). El valor escrito es el TOTAL de la línea. Va en ventas_tienda.
