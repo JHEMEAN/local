@@ -28,7 +28,7 @@
   function emparejar(lista, nombre) {
     const k = normal(nombre);
     if (!k) return { i: -1, exacto: false };
-    const nombres = (x) => [x.nombre, ...((x.alias) || [])].map(normal);
+    const nombres = (x) => [x.nombre, ...((x.alias) || [])].map(normal).filter(Boolean); // las filas sin nombre no se emparejan
     let i = lista.findIndex((x) => nombres(x).includes(k));
     if (i >= 0) return { i, exacto: true };
     // Los números deben coincidir ("pernil de 9" ≠ "pernil de 10"; "largo 12" ≠ "largo de 11").
@@ -131,8 +131,10 @@
         let i = m.i;
         let conf = f.confianza;
         if (i < 0) {
-          destino.push({ nombre: f.nombre || 'Otro', precio, compra: null, especial: false, alias: [], cantidad: null, nuevo: true });
-          i = destino.length - 1;
+          // si hay una fila libre en blanco (ej. "Partido y adicionales" del Mercado), se usa esa
+          const libre = destino.findIndex((x) => x.nuevo && !String(x.nombre || '').trim() && !(typeof x.cantidad === 'number' && x.cantidad));
+          if (libre >= 0) { destino[libre] = { ...destino[libre], nombre: f.nombre || 'Otro', precio }; i = libre; }
+          else { destino.push({ nombre: f.nombre || 'Otro', precio, compra: null, especial: false, alias: [], cantidad: null, nuevo: true }); i = destino.length - 1; }
           marcar(`${base}.${i}.nombre`, 'media');
           if (precio === null) { marcar(`${base}.${i}.precio`, 'baja'); avisos.push(`"${f.nombre}" no está en la lista de precios: escribe su precio.`); }
           else marcar(`${base}.${i}.precio`, f.confianza);

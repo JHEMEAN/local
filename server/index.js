@@ -74,6 +74,15 @@ function leerConfig() {
     c.version = 9;
     guardarConfig(c);
   }
+  if ((c.version || 1) < 15) {
+    // v15: orden de secciones del Terminal Pollo y filas libres en "Partido y adicionales que se llevaron"
+    for (const l of c.locales) {
+      if (l.id === 'terminal' && !l.ordenSecciones) l.ordenSecciones = Plantillas.ORDEN_TERMINAL.slice();
+      if ((l.id === 'mercado' || l.id === 'terminal') && l.adicionalesLibres == null) l.adicionalesLibres = Plantillas.ADICIONALES_LIBRES;
+    }
+    c.version = 15;
+    guardarConfig(c);
+  }
   if ((c.version || 1) < 14) {
     // v14: orden de las secciones de la cuenta del Mercado
     const m = c.locales.find((l) => l.id === 'mercado');

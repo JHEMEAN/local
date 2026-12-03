@@ -44,6 +44,7 @@ export function crearEditor(o) {
       inp.title = negativo ? 'No se permiten valores negativos (solo en deudas o préstamos)' : (inp.title.startsWith('No se permiten') ? '' : inp.title);
       if (Number.isNaN(valor) || negativo) return;
       ponerRuta(datos, ruta, valor);
+      if (/\.precio$/.test(ruta)) { const f = leerRuta(datos, ruta.replace(/\.precio$/, '')); if (f && f.autoPrecio) f.autoPrecio = false; }
       inp.classList.remove('conf-baja', 'conf-media');
       if (extra.alEscribir) extra.alEscribir(valor);
       cambio();
@@ -56,7 +57,9 @@ export function crearEditor(o) {
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        marcarSiguiente(inp); // solo resalta la siguiente casilla; no mueve el cursor ni la pantalla
+        const abajo = casillaDeAbajo(inp);
+        if (abajo) { abajo.focus(); marcarSiguiente(abajo); } // baja a la casilla de abajo (misma columna)
+        else marcarSiguiente(inp);
       }
     });
     return inp;
@@ -95,6 +98,24 @@ export function crearEditor(o) {
       el('button.btn.btn-texto', { type: 'button', onclick: () => { filas.push({ precio: null, cantidad: null }); redibujar(`${base}.${filas.length - 1}.precio`); } }, icono('mas'), 'Agregar otro precio'));
   }
 
+  /** Al escribir el nombre de un producto conocido (Configuración), se llena su precio si estaba vacío. */
+  function precioDelCatalogo(base, i, nombre) {
+    const fila = leerRuta(datos, `${base}.${i}`);
+    if (!fila || (typeof fila.precio === 'number' && !fila.autoPrecio)) return;
+    const pr = (o.config.precios || {})[o.local.id] || {};
+    const k = String(nombre || '').trim().toLowerCase();
+    const cat = [...(pr.adicionales || []), ...(pr.partido || [])].find((x) => String(x.nombre).trim().toLowerCase() === k);
+    const inp = o.form.querySelector(`input.c[data-ruta="${base}.${i}.precio"]`);
+    if (cat) {
+      fila.precio = cat.precio; fila.autoPrecio = true;
+      if (window.Calculos.esPescado(cat)) fila.pescado = true;
+      if (inp) inp.value = numero(cat.precio);
+    } else if (fila.autoPrecio) {
+      fila.precio = null; fila.autoPrecio = false;
+      if (inp) inp.value = '';
+    }
+  }
+
   function tablaProductos(base, filas, conCompra) {
     return el('div.tabla.t-prod',
       el('div.fila.cab', el('span', 'Producto'), el('span', 'Precio'), el('span', 'Cantidad'), el('span.der', 'Total'), el('span')),
@@ -102,7 +123,7 @@ export function crearEditor(o) {
         el('div.fila' + (f.especial ? '.especial' : ''),
           el('span.prod',
             f.especial ? el('span.insignia', { title: 'Producto especial / de temporada' }, icono('estrella')) : null,
-            f.nuevo ? casilla(`${base}.${i}.nombre`, 'texto', { placeholder: 'Nombre del producto', etiqueta: 'Nombre del producto' }) : el('span.nombre', f.nombre)),
+            f.nuevo ? casilla(`${base}.${i}.nombre`, 'texto', { placeholder: 'Escribe el producto', etiqueta: 'Nombre del producto', alEscribir: (v) => precioDelCatalogo(base, i, v) }) : el('span.nombre', f.nombre)),
           casilla(`${base}.${i}.precio`, 'pesos', { etiqueta: `Precio de ${f.nombre || 'producto'}` }),
           casilla(`${base}.${i}.cantidad`, 'cant', { etiqueta: `Cantidad de ${f.nombre || 'producto'}` }),
           totalFila(`${base}.${i}`),
@@ -271,7 +292,7 @@ export function crearEditor(o) {
             el('label', el('span.etq', 'Cantidad de pollos'), casilla('sobraEnteros.promedioCantidad', 'cant', { etiqueta: 'Sobra de pollos con promedio' })),
             el('div.mini-total', el('span.etq', '× valor unitario'), total('valorUnitario')))))));
 
-      partes.push(conClave('sobraPartido', seccion(k++, 'Sobra partido', 'Piezas y productos que quedaron.', 'sobraPartido',
+      partes.push(conClave('sobraPartido', seccion(k++, 'Sobra de pollos partidos', 'Piezas y productos que quedaron.', 'sobraPartido',
         tablaProductos('sobraPartido', datos.sobraPartido, false))));
 
       const movs = [
@@ -348,6 +369,22 @@ export function crearEditor(o) {
   function casillasGuia(actual) {
     return casillas().filter((i) => i === actual || !(i.value.trim() !== '' && (/\.(precio|cobro|compra)$/.test(i.dataset.ruta) || i.dataset.clase === 'texto')));
   }
+  /**
+   * Enter = bajar: la casilla de la fila de abajo en la misma columna (misma tabla).
+   * Si es la última fila, la siguiente casilla por llenar en el orden de la cuenta.
+   */
+  function casillaDeAbajo(actual) {
+    const campo = (actual.dataset.ruta || '').split('.').pop();
+    const tabla = actual.closest('.tabla');
+    if (tabla) {
+      const columna = $$('input.c', tabla).filter((i) => !i.readOnly && (i.dataset.ruta || '').split('.').pop() === campo);
+      const j = columna.indexOf(actual);
+      if (j >= 0 && columna[j + 1]) return columna[j + 1];
+    }
+    const lista = casillasGuia(actual);
+    return lista[lista.indexOf(actual) + 1] || null;
+  }
+
   function marcarSiguiente(actual) {
     const lista = casillasGuia(actual);
     for (const i of lista) i.classList.remove('siguiente');

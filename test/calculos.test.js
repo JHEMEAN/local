@@ -388,10 +388,9 @@ test('Pechugas: en la sobra partido solo quedan la de 11 (11.000) y la de 12 (12
 
 test('Ganancia del Mercado: el costo usa los precios de compra de Configuración aunque la cuenta se haya creado antes', () => {
   const c = P.cuentaVacia(config, local('mercado'));
-  const tr = prod(c.adicionales, 'Trucha');
-  tr.cantidad = 3; tr.compra = null; // cuenta creada cuando aún no había precio de compra
-  const bg = prod(c.adicionales, 'Bagre');
-  bg.cantidad = 2; bg.compra = null;
+  // filas libres de "Partido y adicionales que se llevaron", escritas a mano sin precio de compra
+  Object.assign(c.adicionales[0], { nombre: 'Trucha', precio: 22000, cantidad: 3 });
+  Object.assign(c.adicionales[1], { nombre: 'Bagre', precio: 12000, cantidad: 2 });
   const precios = config.precios.mercado; // compra: trucha 20.000 y bagre 10.000 por kilo
   const co = C.costoEstimado(c, precios);
   assert.strictEqual(co.total, 3 * 20000 + 2 * 10000);
@@ -411,7 +410,7 @@ test('Cambios de Configuración llegan a la cuenta ya creada: filas sin cantidad
   const cfg2 = JSON.parse(JSON.stringify(config));
   const c = P.cuentaVacia(cfg2, local('mercado'));
   prod(c.sobraPartido, 'Alas').cantidad = 4; // ya usada: conserva su precio del día
-  prod(c.adicionales, 'Trucha').compra = null;
+  Object.assign(c.adicionales[0], { nombre: 'Trucha', precio: 22000, cantidad: 2 });
   // después se cambia la configuración
   prod(cfg2.precios.mercado.partido, 'Alas').precio = 3500;
   prod(cfg2.precios.mercado.partido, 'Menudencias').precio = 2500;
@@ -425,7 +424,25 @@ test('Cambios de Configuración llegan a la cuenta ya creada: filas sin cantidad
   assert.ok(prod(c.sobraPartido, 'Rabadillas'));
   assert.strictEqual(c.partidos.cobro, 5000);
   assert.ok(c.entregados.filas.some((f) => f.precio === 36000));
-  assert.strictEqual(prod(c.adicionales, 'Trucha').compra, 20000);
+  // filas libres: la escrita se conserva y quedan 3 filas en total (2 en blanco)
+  assert.strictEqual(c.adicionales.length, 3);
+  assert.strictEqual(c.adicionales[0].nombre, 'Trucha');
+  assert.ok(c.adicionales.slice(1).every((f) => f.nombre === '' && f.precio === null && f.cantidad === null));
+});
+
+test('Mercado y Terminal Pollo: "Partido y adicionales" con 3 filas libres en blanco; orden del Terminal Pollo', () => {
+  for (const id of ['mercado', 'terminal']) {
+    const c = P.cuentaVacia(config, local(id));
+    assert.strictEqual(c.adicionales.length, 3, id);
+    assert.ok(c.adicionales.every((f) => f.nombre === '' && f.precio === null && f.cantidad === null && f.nuevo), id);
+  }
+  assert.ok(P.cuentaVacia(config, local('principal')).adicionales.length > 3); // el Principal conserva su lista
+  assert.deepStrictEqual(local('terminal').ordenSecciones.slice(0, 3), ['entregados', 'sobraEnteros', 'sobraPartido']);
+  // la IA usa una fila libre en vez de agregar otra
+  const { cuenta } = E2.aplicar(P.cuentaVacia(config, local('mercado')), { adicionales: [{ nombre: 'Trucha', precio: 22000, cantidad: 4, confianza: 'alta' }] });
+  assert.strictEqual(cuenta.adicionales.length, 3);
+  assert.strictEqual(cuenta.adicionales[0].nombre, 'Trucha');
+  assert.strictEqual(C.costoEstimado(cuenta, config.precios.mercado).total, 4 * 20000);
 });
 
 test('Precios del pescado: bagre compra 10.000 / venta 12.000; cabezas compra 4.500 / venta 8.000', () => {

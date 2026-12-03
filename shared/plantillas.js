@@ -57,6 +57,10 @@
   // Orden de las secciones de la cuenta del Mercado (como se llena la hoja). Claves de las secciones:
   // entregados, partidos, fueraCaja, sobraEnteros, envios, sobraPartido, costos, antes, arqueo, adicionales, pescado, comparacion.
   const ORDEN_MERCADO = ['entregados', 'partidos', 'fueraCaja', 'sobraEnteros', 'envios', 'sobraPartido', 'costos', 'antes', 'arqueo', 'adicionales', 'comparacion'];
+  const ORDEN_TERMINAL = ['entregados', 'sobraEnteros', 'sobraPartido', 'adicionales', 'antes', 'partidos', 'envios', 'fueraCaja', 'arqueo', 'comparacion', 'costos'];
+  // "Partido y adicionales que se llevaron" (Mercado y Terminal Pollo): filas libres en blanco en vez de la lista de productos.
+  const ADICIONALES_LIBRES = 3;
+  const filaLibre = () => ({ nombre: '', precio: null, compra: null, especial: false, alias: [], cantidad: null, nuevo: true }); // sin "pescado": se deduce del nombre que se escriba
   const NEQUI_FIJOS = 5; // casillas de Nequi fijas en "dinero sacado de caja"
   // Color de fondo de cada pestaña (tonos suaves para identificarla de un vistazo).
   const COLORES = { mercado: '#fff5d6', terminal: '#ffe9dc', mecato: '#f3ecfb', principal: '#fde3e0' };
@@ -86,12 +90,12 @@
 
   function configPorDefecto() {
     return {
-      version: 14,
+      version: 15,
       negocio: 'Punto Fresco',
       grupos: gruposPorDefecto(),
       locales: [
-        { id: 'mercado', arrastraSobra: false, nombre: 'Mercado', tipo: 'satelite', grupo: 'gm', activo: true, enviaA: ['principal', 'terminal'], color: COLORES.mercado, ordenSecciones: ORDEN_MERCADO.slice() },
-        { id: 'terminal', arrastraSobra: false, nombre: 'Terminal Pollo', tipo: 'satelite', grupo: 'g2', activo: true, enviaA: ['principal'], color: COLORES.terminal },
+        { id: 'mercado', arrastraSobra: false, nombre: 'Mercado', tipo: 'satelite', grupo: 'gm', activo: true, enviaA: ['principal', 'terminal'], color: COLORES.mercado, ordenSecciones: ORDEN_MERCADO.slice(), adicionalesLibres: ADICIONALES_LIBRES },
+        { id: 'terminal', arrastraSobra: false, nombre: 'Terminal Pollo', tipo: 'satelite', grupo: 'g2', activo: true, enviaA: ['principal'], color: COLORES.terminal, ordenSecciones: ORDEN_TERMINAL.slice(), adicionalesLibres: ADICIONALES_LIBRES },
         { id: 'mecato', arrastraSobra: false, nombre: 'Terminal Mecato', tipo: 'tienda', grupo: 'g2', activo: true, enviaA: [], color: COLORES.mecato },
         { id: 'principal', arrastraSobra: true, nombre: 'Local Principal', tipo: 'principal', grupo: 'g1', activo: true, enviaA: [], color: COLORES.principal },
       ],
@@ -146,7 +150,7 @@
     return {
       tipo: local.tipo,
       entregados: { filas: pr.pollos.map(filaPollo), promedio: { precio: pr.precioPromedio ?? PRECIO_PROMEDIO, cantidad: null } },
-      adicionales: pr.adicionales.map(filaProd),
+      adicionales: local.adicionalesLibres ? [...Array(local.adicionalesLibres)].map(filaLibre) : pr.adicionales.map(filaProd),
       sobroAyer: { valor: null, manual: false },
       recibido: { valor: null, manual: false }, // lo que llegó de otros locales (se llena solo con sus envíos)
       sobraEnteros: { filas: pr.pollos.map(filaPollo), promedioCantidad: null },
@@ -254,7 +258,13 @@
       for (const f of filas) if (!(lista || []).some((c) => igual(c.nombre, f.nombre)) && (llena(f) || f.nuevo)) out.push(f);
       return out;
     };
-    datos.adicionales = productos(datos.adicionales, pr.adicionales);
+    if (local.adicionalesLibres) {
+      // filas libres: se conserva lo escrito y se completa con filas en blanco hasta tener las configuradas (3)
+      const escritas = (datos.adicionales || []).filter((f) => llena(f) || String(f.nombre || '').trim() || typeof f.precio === 'number');
+      datos.adicionales = escritas.concat([...Array(Math.max(0, local.adicionalesLibres - escritas.length))].map(filaLibre));
+    } else {
+      datos.adicionales = productos(datos.adicionales, pr.adicionales);
+    }
     datos.sobraPartido = productos(datos.sobraPartido, pr.partido);
     const pollos = (filas) => {
       const conCantidad = (filas || []).filter(llena);
@@ -291,5 +301,5 @@
     };
   }
 
-  return { ORDEN_MERCADO, gastosPorDefecto, VENTA_PESCADO, sincronizarConConfig, conceptosCaja, NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
+  return { ORDEN_TERMINAL, ADICIONALES_LIBRES, ORDEN_MERCADO, gastosPorDefecto, VENTA_PESCADO, sincronizarConConfig, conceptosCaja, NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
 });
