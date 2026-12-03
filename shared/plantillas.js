@@ -54,6 +54,9 @@
   const clonar = (x) => JSON.parse(JSON.stringify(x));
   const CONCEPTOS_GASTO = ['Arriendo', 'Servicios públicos', 'Empleados'];
   const PRECIO_PROMEDIO = 23600;
+  // Orden de las secciones de la cuenta del Mercado (como se llena la hoja). Claves de las secciones:
+  // entregados, partidos, fueraCaja, sobraEnteros, envios, sobraPartido, costos, antes, arqueo, adicionales, pescado, comparacion.
+  const ORDEN_MERCADO = ['entregados', 'partidos', 'fueraCaja', 'sobraEnteros', 'envios', 'sobraPartido', 'costos', 'antes', 'arqueo', 'adicionales', 'comparacion'];
   const NEQUI_FIJOS = 5; // casillas de Nequi fijas en "dinero sacado de caja"
   // Color de fondo de cada pestaña (tonos suaves para identificarla de un vistazo).
   const COLORES = { mercado: '#fff5d6', terminal: '#ffe9dc', mecato: '#f3ecfb', principal: '#fde3e0' };
@@ -83,11 +86,11 @@
 
   function configPorDefecto() {
     return {
-      version: 13,
+      version: 14,
       negocio: 'Punto Fresco',
       grupos: gruposPorDefecto(),
       locales: [
-        { id: 'mercado', arrastraSobra: false, nombre: 'Mercado', tipo: 'satelite', grupo: 'gm', activo: true, enviaA: ['principal', 'terminal'], color: COLORES.mercado },
+        { id: 'mercado', arrastraSobra: false, nombre: 'Mercado', tipo: 'satelite', grupo: 'gm', activo: true, enviaA: ['principal', 'terminal'], color: COLORES.mercado, ordenSecciones: ORDEN_MERCADO.slice() },
         { id: 'terminal', arrastraSobra: false, nombre: 'Terminal Pollo', tipo: 'satelite', grupo: 'g2', activo: true, enviaA: ['principal'], color: COLORES.terminal },
         { id: 'mecato', arrastraSobra: false, nombre: 'Terminal Mecato', tipo: 'tienda', grupo: 'g2', activo: true, enviaA: [], color: COLORES.mecato },
         { id: 'principal', arrastraSobra: true, nombre: 'Local Principal', tipo: 'principal', grupo: 'g1', activo: true, enviaA: [], color: COLORES.principal },
@@ -288,5 +291,5 @@
     };
   }
 
-  return { gastosPorDefecto, VENTA_PESCADO, sincronizarConConfig, conceptosCaja, NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
+  return { ORDEN_MERCADO, gastosPorDefecto, VENTA_PESCADO, sincronizarConConfig, conceptosCaja, NEQUI_FIJOS, COLORES, esPescado, PESCADOS, COSTO_POLLO, COMPRA_PESCADO, configPorDefecto, unidadesGastoPorDefecto, gruposPorDefecto, CONCEPTOS_GASTO, PRECIO_PROMEDIO, cuentaVacia, normalizarCuenta, envioVacio, enviosVacios, preciosDe, arqueoVacio, PRECIOS_POLLO, BILLETES, MONEDAS };
 });

@@ -210,7 +210,7 @@ export function crearEditor(o) {
     let k = 1;
     if (tipo === 'tienda') {
       const ventas = datos.ventas || (datos.ventas = []);
-      partes.push(seccion(k++, 'Ventas del día', 'Cada línea de la hoja: producto, cantidad (si la anotan) y valor total de la línea.', 'venta',
+      partes.push(conClave('ventas', seccion(k++, 'Ventas del día', 'Cada línea de la hoja: producto, cantidad (si la anotan) y valor total de la línea.', 'venta',
         el('div.tabla.t-venta',
           el('div.fila.cab', el('span', 'Producto'), el('span', 'Cant.'), el('span', 'Valor'), el('span')),
           ventas.map((v, i) => el('div.fila',
@@ -219,17 +219,17 @@ export function crearEditor(o) {
             casilla(`ventas.${i}.valor`, 'pesos', { etiqueta: `Valor de ${v.producto || 'producto'}` }),
             el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', title: 'Quitar', onclick: () => { ventas.splice(i, 1); redibujar(); cambio(); } }, icono('basura')))),
           ventas.length ? filaTotal('ventas', 'valor', 'productos', 1, 1) : null,
-          el('button.btn.btn-texto', { type: 'button', onclick: () => { ventas.push({ producto: '', cantidad: null, valor: null }); redibujar(`ventas.${ventas.length - 1}.producto`); } }, icono('mas'), 'Agregar venta'))));
-      partes.push(seccion(k++, 'Ventas que no están en caja', 'Nequi, fiados y otros.', 'fueraCaja',
+          el('button.btn.btn-texto', { type: 'button', onclick: () => { ventas.push({ producto: '', cantidad: null, valor: null }); redibujar(`ventas.${ventas.length - 1}.producto`); } }, icono('mas'), 'Agregar venta')))));
+      partes.push(conClave('fueraCaja', seccion(k++, 'Ventas que no están en caja', 'Nequi, fiados y otros.', 'fueraCaja',
         tablaConceptos('fueraCaja', datos.fueraCaja || (datos.fueraCaja = []), 'Agregar otro'),
         el('div.sub-bloque',
           el('h4', 'Dinero adicional que debe haber'),
           el('p.ayuda', 'Abonos de fiados, plata de ayer que se puso en caja, etc.'),
-          tablaConceptos('adicionalCaja', datos.adicionalCaja || (datos.adicionalCaja = []), 'Agregar otro'))));
+          tablaConceptos('adicionalCaja', datos.adicionalCaja || (datos.adicionalCaja = []), 'Agregar otro')))));
     }
     if (tipo === 'principal' || tipo === 'satelite') {
       const ent = datos.entregados;
-      partes.push(seccion(k++, 'Pollos entregados al local', 'Cantidad de pollos enteros por precio.', 'totalPollos',
+      partes.push(conClave('entregados', seccion(k++, 'Pollos entregados al local', 'Cantidad de pollos enteros por precio.', 'totalPollos',
         tablaPrecios('entregados.filas', ent.filas, 'pollo entregado'),
         el('div.sub-bloque',
           el('h4', 'Con promedio ', el('span.opcional', 'opcional')),
@@ -237,10 +237,10 @@ export function crearEditor(o) {
           el('div.par',
             el('label', el('span.etq', 'Precio promedio'), casilla('entregados.promedio.precio', 'pesos', { etiqueta: 'Precio promedio' })),
             el('label', el('span.etq', 'Cantidad de pollos'), casilla('entregados.promedio.cantidad', 'cant', { etiqueta: 'Cantidad con promedio' })),
-            el('div.mini-total', el('span.etq', 'Valor unitario'), total('valorUnitario'))))));
+            el('div.mini-total', el('span.etq', 'Valor unitario'), total('valorUnitario')))))));
 
-      partes.push(seccion(k++, tipo === 'principal' ? 'Adicionales traídos hoy' : 'Partido y adicionales que se llevaron', tipo === 'principal' ? 'Piezas, pescado y otros productos que llegaron hoy.' : 'Llenar solo si se llevó pollo partido u otros productos al local.', 'totalAdicionales',
-        tablaProductos('adicionales', datos.adicionales, true)));
+      partes.push(conClave('adicionales', seccion(k++, tipo === 'principal' ? 'Adicionales traídos hoy' : 'Partido y adicionales que se llevaron', tipo === 'principal' ? 'Piezas, pescado y otros productos que llegaron hoy.' : 'Llenar solo si se llevó pollo partido u otros productos al local.', 'totalAdicionales',
+        tablaProductos('adicionales', datos.adicionales, true))));
 
       const antes = [];
       const info = o.cuenta.autos || {};
@@ -261,49 +261,49 @@ export function crearEditor(o) {
         }
         antes.push(caja);
       }
-      partes.push(seccion(k++, 'Lo que ya había', 'Estos valores se llenan solos con las otras cuentas. Corrígelos solo si es necesario.', 'totalInicio', el('div.par', antes)));
+      partes.push(conClave('antes', seccion(k++, 'Lo que ya había', 'Estos valores se llenan solos con las otras cuentas. Corrígelos solo si es necesario.', 'totalInicio', el('div.par', antes))));
 
-      partes.push(seccion(k++, 'Sobra de pollos enteros', 'Pollos enteros que quedaron hoy.', 'sobraEnteros',
+      partes.push(conClave('sobraEnteros', seccion(k++, 'Sobra de pollos enteros', 'Pollos enteros que quedaron hoy.', 'sobraEnteros',
         tablaPrecios('sobraEnteros.filas', datos.sobraEnteros.filas, 'pollo sobrante'),
         el('div.sub-bloque',
           el('h4', 'Sobra con promedio ', el('span.opcional', 'opcional')),
           el('div.par',
             el('label', el('span.etq', 'Cantidad de pollos'), casilla('sobraEnteros.promedioCantidad', 'cant', { etiqueta: 'Sobra de pollos con promedio' })),
-            el('div.mini-total', el('span.etq', '× valor unitario'), total('valorUnitario'))))));
+            el('div.mini-total', el('span.etq', '× valor unitario'), total('valorUnitario')))))));
 
-      partes.push(seccion(k++, 'Sobra partido', 'Piezas y productos que quedaron.', 'sobraPartido',
-        tablaProductos('sobraPartido', datos.sobraPartido, false)));
+      partes.push(conClave('sobraPartido', seccion(k++, 'Sobra partido', 'Piezas y productos que quedaron.', 'sobraPartido',
+        tablaProductos('sobraPartido', datos.sobraPartido, false))));
 
       const movs = [
         el('label', el('span.etq', 'Pollos partidos hoy'), casilla('partidos.cantidad', 'cant', { etiqueta: 'Pollos partidos hoy', placeholder: 'Ej. 3,5' })),
         el('label', el('span.etq', 'Cobro por partir'), casilla('partidos.cobro', 'pesos', { etiqueta: 'Cobro por partir cada pollo' })),
         el('div.mini-total', el('span.etq', 'Cobro de partidos'), total('cobroPartidos')),
       ];
-      partes.push(seccion(k++, 'Partidos', 'Los partidos a lo largo cuentan 0,5 (ej. 3,5).', 'cobroPartidos',
+      partes.push(conClave('partidos', seccion(k++, 'Pollos partidos', 'Los partidos a lo largo cuentan 0,5 (ej. 3,5).', 'cobroPartidos',
         el('div.par', movs),
-        el('div.par', el('label.ancho', el('span.etq', 'Efectivo de pollos y otros llevados a otros locales sin vender'), casilla('llevadoOtros', 'pesos', { etiqueta: 'Llevado a otros locales' })))));
+        el('div.par', el('label.ancho', el('span.etq', 'Efectivo de pollos y otros llevados a otros locales sin vender'), casilla('llevadoOtros', 'pesos', { etiqueta: 'Llevado a otros locales' }))))));
 
-      if (tipo === 'principal' || (datos.facturasPescado || []).length) partes.push(seccionPescado(k++));
+      if (tipo === 'principal' || (datos.facturasPescado || []).length) partes.push(conClave('pescado', seccionPescado(k++)));
 
       if ((datos.envios || []).length) {
-        partes.push(seccion(k++, 'Envíos a otros locales', 'Lo que sale de la sobra hacia otros locales. Al Principal se le lleva por defecto todo lo partido.', 'llevaTotal',
+        partes.push(conClave('envios', seccion(k++, 'Envíos a otros locales', 'Lo que sale de la sobra hacia otros locales. Al Principal se le lleva por defecto todo lo partido.', 'llevaTotal',
           datos.envios.map((e, i) => bloqueEnvio(e, i)),
           el('div.par',
             el('div.mini-total', el('span.etq', 'Sobra contada hoy'), total('sobraTotal')),
             el('div.mini-total', el('span.etq', '− Enviado a otros locales'), total('llevaTotal')),
-            el('div.mini-total.destacado', el('span.etq', 'Total sobra en local'), total('sobraManana')))));
+            el('div.mini-total.destacado', el('span.etq', 'Total sobra en local'), total('sobraManana'))))));
       }
 
-      partes.push(seccion(k++, 'Ventas que no están en caja', 'Dinero sacado de caja: Nequi, fiados y otros.', 'fueraCaja',
+      partes.push(conClave('fueraCaja', seccion(k++, 'Ventas que no están en caja', 'Dinero sacado de caja: Nequi, fiados y otros.', 'fueraCaja',
         tablaConceptos('fueraCaja', datos.fueraCaja, 'Agregar otro'),
         el('div.sub-bloque',
           el('h4', 'Dinero adicional que debe haber'),
           el('p.ayuda', 'Pagos de fiados, adelantos y otros ingresos que no son ventas del día.'),
-          tablaConceptos('adicionalCaja', datos.adicionalCaja, 'Agregar otro'))));
+          tablaConceptos('adicionalCaja', datos.adicionalCaja, 'Agregar otro')))));
     }
 
     const a = datos.arqueo;
-    partes.push(seccion(k++, 'Arqueo de caja', 'Cuenta los billetes y monedas. Si se contó de otra forma, escribe el total contado abajo.', 'hayEfectivo',
+    partes.push(conClave('arqueo', seccion(k++, 'Arqueo de caja', 'Cuenta los billetes y monedas. Si se contó de otra forma, escribe el total contado abajo.', 'hayEfectivo',
       el('div.dos-col',
         el('div', el('h4', 'Billetes'), el('div.tabla.t-denom',
           a.billetes.map((b, i) => el('div.fila', el('span.denom', pesos(b.denominacion)), casilla(`arqueo.billetes.${i}.cantidad`, 'cant', { etiqueta: `Billetes de ${numero(b.denominacion)}` }), totalFila(`arqueo.billetes.${i}`, 'denominacion'))),
@@ -319,17 +319,27 @@ export function crearEditor(o) {
         el('p.ayuda', 'No olvides quitar de la sobra lo que se vendió después de apuntar.'),
         el('div.tabla.t-simple',
           a.ventasDespues.map((v, i) => el('div.fila', casilla(`arqueo.ventasDespues.${i}.valor`, 'pesos', { etiqueta: `Venta después de contar ${i + 1}` })))),
-        el('button.btn.btn-texto', { type: 'button', onclick: () => { a.ventasDespues.push({ valor: null }); redibujar(`arqueo.ventasDespues.${a.ventasDespues.length - 1}.valor`); } }, icono('mas'), 'Agregar venta'))));
+        el('button.btn.btn-texto', { type: 'button', onclick: () => { a.ventasDespues.push({ valor: null }); redibujar(`arqueo.ventasDespues.${a.ventasDespues.length - 1}.valor`); } }, icono('mas'), 'Agregar venta')))));
 
     if ((tipo === 'principal' || tipo === 'satelite') && (datos.ventasAnotadas || []).length) {
-      partes.push(seccion(k++, 'Comparación: "VENTA" anotada en la hoja', 'Lo que la persona anotó como vendido. No entra en la cuenta: solo se compara con lo calculado.', null,
+      partes.push(conClave('comparacion', seccion(k++, 'Comparación: "VENTA" anotada en la hoja', 'Lo que la persona anotó como vendido. No entra en la cuenta: solo se compara con lo calculado.', null,
         el('ul.ventas-anotadas', datos.ventasAnotadas.map((v) => el('li', `${v.cantidad ?? ''} ${v.producto}${v.precio ? ' de ' + pesos(v.precio) : ''}`))),
-        el('div.comparacion', { dataset: { comparacion: '1' } })));
+        el('div.comparacion', { dataset: { comparacion: '1' } }))));
     }
 
-    partes.push(seccion(k++, 'Compras y costos', 'Para la contabilidad mensual (ej. compra de pescado).', 'costos',
-      tablaConceptos('costos', datos.costos || (datos.costos = []), 'Agregar costo')));
-    return partes;
+    partes.push(conClave('costos', seccion(k++, 'Compras y costos', 'Para la contabilidad mensual (ej. compra de pescado).', 'costos',
+      tablaConceptos('costos', datos.costos || (datos.costos = []), 'Agregar costo'))));
+    return ordenar(partes);
+  }
+
+  function conClave(clave, seccionEl) { seccionEl.dataset.clave = clave; return seccionEl; }
+  /** Ordena las secciones según el orden configurado para el local (las que no estén en la lista van al final) y las renumera. */
+  function ordenar(partes) {
+    const orden = (o.local && Array.isArray(o.local.ordenSecciones) && o.local.ordenSecciones.length) ? o.local.ordenSecciones : null;
+    const lista = partes.filter(Boolean);
+    if (orden) lista.sort((x, y) => { const ix = orden.indexOf(x.dataset.clave), iy = orden.indexOf(y.dataset.clave); return (ix < 0 ? 99 : ix) - (iy < 0 ? 99 : iy); });
+    lista.forEach((sec, i) => { sec.dataset.num = String(i + 1); const n = sec.querySelector('.sec-num'); if (n) n.textContent = String(i + 1); });
+    return lista;
   }
 
   // ---------- guiado: la casilla siguiente se resalta ----------

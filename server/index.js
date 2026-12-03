@@ -74,6 +74,13 @@ function leerConfig() {
     c.version = 9;
     guardarConfig(c);
   }
+  if ((c.version || 1) < 14) {
+    // v14: orden de las secciones de la cuenta del Mercado
+    const m = c.locales.find((l) => l.id === 'mercado');
+    if (m && !m.ordenSecciones) m.ordenSecciones = Plantillas.ORDEN_MERCADO.slice();
+    c.version = 14;
+    guardarConfig(c);
+  }
   if ((c.version || 1) < 13) {
     // v13: gastos fijos mensuales por defecto de cada local
     if (!c.gastosPorDefecto) c.gastosPorDefecto = Plantillas.gastosPorDefecto();
