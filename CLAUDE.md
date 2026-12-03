@@ -66,7 +66,7 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Arqueo por billetes (100k…2k) y monedas (1000…100), o un total contado directo; más ventas hechas después de contar.
 - "Sobró ayer" se arrastra automáticamente SOLO en el Local Principal (`locales[].arrastraSobra`). En Mercado y Terminal la hoja ya incluye los pollos que sobraron dentro de la lista de entregados: no se retoma (se contaría dos veces). En los pollos vendidos tampoco se suma "quedaron ayer" para esos locales.
 - Mercado y Terminal muestran "Total sobra en local" = sobra contada hoy − lo enviado a otros locales (destacado en la sección de envíos y en el resumen).
-- "Llegó de otros locales" se guarda con el total y el desglose por local de origen (`recibido.de`); la pantalla y el resumen lo muestran por separado.
+- "Llegó de otros locales" se guarda con el total y el desglose por local de origen (`recibido.de`); la pantalla y el resumen lo muestran por separado. En la pantalla se recalcula al momento (`actualizarRecibidos` en app.js) con los envíos escritos en las otras pestañas del mismo día, aunque no se hayan guardado (antes quedaba con el valor de cuando se cargó el día).
 
 ## Precios
 - **Todos los precios son editables** y pueden variar por local y por día (tablas de precio por local como valor por defecto, modificable en la cuenta del día).

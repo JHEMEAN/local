@@ -64,11 +64,31 @@ async function cambiarFecha(fecha) {
   mostrarCuentas();
 }
 
+/**
+ * "Llegó de otros locales" al momento: con lo que cada local tiene escrito en pantalla en
+ * "Envíos a otros locales" ese mismo día (aunque aún no se haya guardado). Lo escrito a mano no se toca.
+ */
+function actualizarRecibidos() {
+  if (!app.dia) return;
+  for (const l of app.localesActivos()) {
+    const c = app.dia.cuentas[l.id];
+    if (!c || !c.datos || c.datos.tipo === 'arqueo' || c.datos.tipo === 'tienda') continue;
+    if (c.datos.recibido && c.datos.recibido.manual) continue;
+    const emisores = app.localesActivos().filter((e) => (e.enviaA || []).includes(l.id));
+    if (!emisores.length) continue;
+    const conCuenta = emisores.filter((e) => app.dia.cuentas[e.id] && (app.dia.cuentas[e.id].guardada || app.sucio.has(e.id)));
+    const de = conCuenta.map((e) => ({ local: e.id, nombre: e.nombre, valor: window.Calculos.enviadoA(app.dia.cuentas[e.id].datos, l.id) }));
+    c.datos.recibido = { valor: de.length ? de.reduce((t, d) => t + d.valor, 0) : null, manual: false, de };
+    c.autos = { ...(c.autos || {}), recibido: { de: conCuenta.map((e) => e.nombre), esperados: emisores.map((e) => e.nombre) } };
+  }
+}
+
 // ---------- vista: cuentas del día ----------
 let editor = null;
 function mostrarCuentas() {
   const v = $('#vista');
   if (!app.dia) { poner(v, el('p.cargando', 'Cargando…')); app.cargarDia().then(mostrarCuentas); return; }
+  actualizarRecibidos();
   const fechaInput = el('input.fecha-input', { type: 'date', value: app.fecha, 'aria-label': 'Elegir fecha', onchange: (e) => e.target.value && cambiarFecha(e.target.value) });
   const esHoy = app.fecha === hoy();
   const form = el('div.formulario');
@@ -120,6 +140,7 @@ function mostrarCuentas() {
       app.version[id] = (app.version[id] || 0) + 1;
       if (!app.sucio.has(id)) { app.sucio.add(id); const t = $('.local-tab.activa .punto-estado'); if (t) t.className = 'punto-estado sin-guardar'; }
       programarAutoguardado(id);
+      actualizarRecibidos(); // los envíos de este local llegan ya a la cuenta del destino
       dibujarGrupos();
     },
     alGuardar: guardar,
