@@ -22,8 +22,10 @@
     const despues = suma(a.ventasDespues, (v) => v.valor);
     const porDenominacion = {};
     for (const b of a.billetes || []) porDenominacion[b.denominacion] = n(b.denominacion) * n(b.cantidad);
+    // ¿Se contó la caja? (algún billete o moneda escrito, o el total contado directo)
+    const contada = [...(a.billetes || []), ...(a.monedas || [])].some((x) => tiene(x.cantidad)) || tiene(a.totalDirecto) || despues > 0;
     return {
-      billetes, monedas, contado, despues,
+      billetes, monedas, contado, despues, contada,
       usaTotalDirecto: contado === 0 && tiene(a.totalDirecto),
       total: base + despues,
       porDenominacion,
@@ -49,7 +51,7 @@
       const debeHaber = venta - fueraCaja + adicionalCaja;
       return {
         tipo: 'tienda', venta, productosVendidos: suma(c.ventas, (x) => (tiene(x.cantidad) ? x.cantidad : 1)), lineas: (c.ventas || []).filter((x) => tiene(x.valor)).length,
-        fueraCaja, adicionalCaja, debeHaber, arqueo, hayEfectivo: arqueo.total, faltaSobra: arqueo.total - debeHaber,
+        fueraCaja, adicionalCaja, debeHaber, arqueo, hayEfectivo: arqueo.total, faltaSobra: arqueo.total - debeHaber, cajaContada: arqueo.contada,
         pollosEntregados: 0, pollosPartidos: 0, costos: suma(c.costos, (x) => x.valor),
       };
     }
@@ -80,16 +82,30 @@
     const llevadoOtros = n(c.llevadoOtros);
 
     // Envíos a otros locales: salen de la sobra. Al principal se le lleva por defecto todo lo partido.
+    // "Toda la sobra" (ej. Terminal → Principal): si no se escribió nada en el envío, se lleva la sobra completa
+    // (enteros y partido) menos lo que se haya enviado a otros locales.
     let partidoAsignado = false;
-    const envios = (c.envios || legacyEnvios(c)).map((e) => {
+    const escrito = (e) => tiene(e.partido) || tiene(e.otros) || (e.enteros || []).some((f) => tiene(f.cantidad) && f.cantidad) || (e.piezas || []).some((f) => tiene(f.cantidad) && f.cantidad);
+    const listaEnvios = c.envios || legacyEnvios(c);
+    const todaSobra = listaEnvios.find((e) => e.todoSobra && !escrito(e));
+    const envios = listaEnvios.map((e) => {
+      if (e === todaSobra) return null;
       let partido = n(e.partido);
-      if (!tiene(e.partido) && e.todoPartido && !partidoAsignado) partido = sobraPartido;
+      if (!tiene(e.partido) && e.todoPartido && !partidoAsignado && !todaSobra) partido = sobraPartido;
       if (e.todoPartido) partidoAsignado = true;
       const enteros = suma(e.enteros, (f) => n(f.precio) * n(f.cantidad));
       const piezas = suma(e.piezas, (f) => n(f.precio) * n(f.cantidad));
       const pollos = suma(e.enteros, (f) => f.cantidad);
       return { destino: e.destino, partido, enteros, piezas, otros: n(e.otros), pollos, valor: partido + enteros + piezas + n(e.otros) };
     });
+    if (todaSobra) {
+      const i = listaEnvios.indexOf(todaSobra);
+      const otros = envios.filter(Boolean);
+      const enteros = Math.max(0, sobraEnteros - suma(otros, (e) => e.enteros));
+      const partido = Math.max(0, sobraPartido - suma(otros, (e) => e.partido + e.piezas + e.otros));
+      const pollos = Math.max(0, pollosSobrantes - suma(otros, (e) => e.pollos));
+      envios[i] = { destino: todaSobra.destino, partido: redondear(partido), enteros: redondear(enteros), piezas: 0, otros: 0, pollos, valor: redondear(partido + enteros), todaLaSobra: true };
+    }
     const llevaTotal = suma(envios, (e) => e.valor);
     const llevaPartido = suma(envios, (e) => e.partido);
     const llevaEnteros = suma(envios, (e) => e.enteros + e.otros);
@@ -114,7 +130,7 @@
       pollosPartidos, cobroPartidos, llevadoOtros,
       envios, llevaPartido, llevaEnteros, llevaTotal, sobraManana: redondear(sobraManana), pollosVendidos, pescado,
       venta: redondear(venta), fueraCaja, adicionalCaja, debeHaber: redondear(debeHaber),
-      arqueo, hayEfectivo, faltaSobra: redondear(faltaSobra),
+      arqueo, hayEfectivo, faltaSobra: redondear(faltaSobra), cajaContada: arqueo.contada,
       costos: suma(c.costos, (x) => x.valor),
     };
   }
@@ -267,14 +283,22 @@
    * @param cuentas   [{local, fecha, datos}] del período
    * @param previos   {localId: pollos que quedaron al cierre anterior al período}
    */
-  function pollosVendidosPorLocal(cuentas, previos, sinArrastre) {
+  function pollosVendidosPorLocal(cuentas, previos, sinArrastre, preciosPorLocal) {
     const noArrastra = new Set(sinArrastre || []);
     const porFecha = {};
     for (const cu of cuentas) (porFecha[cu.fecha] = porFecha[cu.fecha] || []).push(cu);
+    // El partido y las piezas que se envían a otro local salen de pollos partidos aquí: su costo se va con ellos.
+    // Pollos equivalentes = valor enviado ÷ valor de un pollo partido (precio promedio + cobro por partir).
+    const equivalentes = (cu, e) => {
+      const pr = (preciosPorLocal || {})[cu.local] || {};
+      const unPollo = n(pr.precioPromedio || 23600) + n(pr.cobroPartido);
+      return unPollo > 0 ? (e.valor - e.enteros) / unPollo : 0;
+    };
     const recibidos = (local, fecha) => suma(porFecha[fecha] || [], (cu) => {
       const r = calcular(cu.datos);
-      return suma((r.envios || []).filter((e) => e.destino === local), (e) => e.pollos);
+      return suma((r.envios || []).filter((e) => e.destino === local), (e) => e.pollos + equivalentes(cu, e));
     });
+    const partidoEnviado = (cu, r) => suma(r.envios || [], (e) => equivalentes(cu, e));
     const res = {};
     const porLocal = {};
     for (const cu of cuentas) if (cu.datos && (cu.datos.tipo === 'principal' || cu.datos.tipo === 'satelite')) (porLocal[cu.local] = porLocal[cu.local] || []).push(cu);
@@ -285,10 +309,21 @@
       for (const cu of lista) {
         const r = calcular(cu.datos);
         // En los locales que no arrastran la sobra, los pollos que quedaron vienen otra vez en la lista de entregados.
-        total += (noArrastra.has(local) ? 0 : quedaron) + r.pollosEntregados + recibidos(local, cu.fecha) - r.pollosSobrantes;
+        total += (noArrastra.has(local) ? 0 : quedaron) + r.pollosEntregados + recibidos(local, cu.fecha) - r.pollosSobrantes - partidoEnviado(cu, r);
         quedaron = inventarioPollos(cu.datos);
       }
-      res[local] = Math.max(0, total);
+      res[local] = Math.max(0, Math.round(total * 10) / 10);
+    }
+    // Lo enviado a un local que no tiene cuenta ese día igual se vendió allá: su costo no se pierde.
+    for (const [fecha, lista] of Object.entries(porFecha)) {
+      const conCuenta = new Set(lista.map((cu) => cu.local));
+      for (const cu of lista) {
+        if (!cu.datos || (cu.datos.tipo !== 'principal' && cu.datos.tipo !== 'satelite')) continue;
+        for (const e of calcular(cu.datos).envios || []) {
+          if (!e.destino || conCuenta.has(e.destino)) continue;
+          res[e.destino] = Math.round(((res[e.destino] || 0) + e.pollos + equivalentes(cu, e)) * 10) / 10;
+        }
+      }
     }
     return res;
   }
@@ -340,8 +375,11 @@
       L.efectivo += n(r.hayEfectivo);
       const d = porDia[cu.fecha] || (porDia[cu.fecha] = { fecha: cu.fecha, venta: 0, faltaSobra: 0, porLocal: {} });
       if (r.tipo !== 'arqueo') {
-        L.venta += r.venta; L.faltaSobra += r.faltaSobra; L.pollosEntregados += r.pollosEntregados; L.pollosPartidos += r.pollosPartidos; L.fueraCaja += r.fueraCaja;
-        d.venta += r.venta; d.faltaSobra += r.faltaSobra; d.porLocal[cu.local] = r.venta;
+        L.venta += r.venta; L.pollosEntregados += r.pollosEntregados; L.pollosPartidos += r.pollosPartidos; L.fueraCaja += r.fueraCaja;
+        d.venta += r.venta; d.porLocal[cu.local] = r.venta;
+        // Falta/sobra: solo cuenta si se contó la caja ese día (si no, saldría que falta todo el dinero).
+        if (r.cajaContada) { L.faltaSobra += r.faltaSobra; d.faltaSobra += r.faltaSobra; L.diasCaja = (L.diasCaja || 0) + 1; }
+        else L.sinCaja = (L.sinCaja || 0) + 1;
         for (const x of cu.datos.fueraCaja || []) {
           if (!tiene(x.valor)) continue;
           const k = (x.concepto || 'Otros').trim().toLowerCase();
@@ -361,7 +399,7 @@
             const k = (x.producto || 'Otro').trim();
             const clave = k.toLowerCase();
             const T = tienda[clave] || (tienda[clave] = { nombre: k, cantidad: 0, valor: 0, local: cu.local });
-            T.cantidad += tiene(x.cantidad) ? x.cantidad : 1; T.valor += x.valor;
+            T.cantidad += 1; T.valor += x.valor;
           }
         }
         const agregar = (x, campo) => {
@@ -380,7 +418,7 @@
     }
 
     // Costo del pollo: pollos vendidos en el período × costo promedio por pollo (configurable por local).
-    const vendidos = pollosVendidosPorLocal(cuentas, extra.pollosPrevios, locales.filter((l) => l.arrastraSobra === false).map((l) => l.id));
+    const vendidos = pollosVendidosPorLocal(cuentas, extra.pollosPrevios, locales.filter((l) => l.arrastraSobra === false).map((l) => l.id), config.precios);
     for (const [local, cant] of Object.entries(vendidos)) {
       const L = porLocal[local];
       if (!L) continue;
@@ -399,6 +437,7 @@
     return {
       venta, costo, ganancia: venta - costo, costoCubierto,
       faltaSobra: suma(lista, (l) => l.faltaSobra),
+      sinCaja: suma(lista, (l) => l.sinCaja || 0),
       efectivo: suma(lista, (l) => l.efectivo),
       pollosEntregados: suma(lista, (l) => l.pollosEntregados),
       pollosVendidos: suma(lista, (l) => l.pollosVendidos || 0),
@@ -448,7 +487,9 @@
       const ventaPollo = venta - ventaMecato - ventaPescado;
       const costoPollo = suma(ls, (l) => l.costoPollo || 0);
       const costoPescado = suma(ls, (l) => l.costoPescado || 0);
+      const pollosVendidos = suma(ls, (l) => l.pollosVendidos || 0);
       return {
+        pollosVendidos,
         ...g, venta, ventaPollo, ventaPescado, ventaMecato, costo, costoPollo, costoPescado, costoOtros: costo - costoPollo - costoPescado,
         gananciaBruta: venta - costo, ganancia: venta - costo - g.total,
       };
@@ -519,7 +560,7 @@
         for (const b of (c.arqueo && c.arqueo.billetes) || []) billetes[b.denominacion] = (billetes[b.denominacion] || 0) + n(b.cantidad);
         b100y50 += n(pd[100000]) + n(pd[50000]);
         b20y10 += n(pd[20000]) + n(pd[10000]);
-        if (r.tipo !== 'arqueo') { venta += r.venta; faltaSobra += r.faltaSobra; }
+        if (r.tipo !== 'arqueo') { venta += r.venta; if (r.cajaContada) faltaSobra += r.faltaSobra; }
         for (const x of c.fueraCaja || []) caja[tipoCaja(x.concepto)] += n(x.valor);
       }
       return { id: g.id, nombre: g.nombre, locales: ls.map((l) => l.nombre), efectivo, b100y50, b20y10, venta, faltaSobra, billetes, ...caja, fueraCaja: caja.nequi + caja.fiado + caja.irma + caja.facturas + caja.otros };

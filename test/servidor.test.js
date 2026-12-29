@@ -93,10 +93,13 @@ test('Análisis: el mes usa los gastos por defecto (ganancia neta); la semana no
     const u = (id) => mes.gananciaPorUnidad.find((x) => x.unidad === id);
     // Mercado y Principal no tienen gastos guardados: usan los valores por defecto
     assert.ok(u('mercado').porDefecto && u('principal').porDefecto);
-    assert.strictEqual(u('mercado').total, 1090000);
-    assert.strictEqual(u('principal').total, 1850000);
+    assert.strictEqual(u('mercado').totalMes, 1090000);
+    assert.strictEqual(u('principal').totalMes, 1850000);
+    // mes sin días registrados: no se resta nada todavía (los gastos van por los días registrados)
+    assert.strictEqual(u('mercado').total, 0);
+    assert.strictEqual(mes.mesIncompleto, true);
     // el Terminal tiene gastos guardados en diciembre (otra prueba): enero copia el último mes guardado
-    assert.strictEqual(u('g2').total, 980000);
+    assert.strictEqual(u('g2').totalMes, 980000);
     assert.ok(u('g2').estimado && !u('g2').porDefecto);
     const sem = await j('/api/analisis?desde=2027-01-04&hasta=2027-01-10&modo=semana');
     assert.strictEqual(sem.mensual, false);

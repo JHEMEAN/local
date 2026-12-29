@@ -90,12 +90,12 @@
 
   function configPorDefecto() {
     return {
-      version: 15,
+      version: 16,
       negocio: 'Punto Fresco',
       grupos: gruposPorDefecto(),
       locales: [
         { id: 'mercado', arrastraSobra: false, nombre: 'Mercado', tipo: 'satelite', grupo: 'gm', activo: true, enviaA: ['principal', 'terminal'], color: COLORES.mercado, ordenSecciones: ORDEN_MERCADO.slice(), adicionalesLibres: ADICIONALES_LIBRES },
-        { id: 'terminal', arrastraSobra: false, nombre: 'Terminal Pollo', tipo: 'satelite', grupo: 'g2', activo: true, enviaA: ['principal'], color: COLORES.terminal, ordenSecciones: ORDEN_TERMINAL.slice(), adicionalesLibres: ADICIONALES_LIBRES },
+        { id: 'terminal', arrastraSobra: false, nombre: 'Terminal Pollo', tipo: 'satelite', grupo: 'g2', activo: true, enviaA: ['principal'], todaLaSobraA: 'principal', color: COLORES.terminal, ordenSecciones: ORDEN_TERMINAL.slice(), adicionalesLibres: ADICIONALES_LIBRES },
         { id: 'mecato', arrastraSobra: false, nombre: 'Terminal Mecato', tipo: 'tienda', grupo: 'g2', activo: true, enviaA: [], color: COLORES.mecato },
         { id: 'principal', arrastraSobra: true, nombre: 'Local Principal', tipo: 'principal', grupo: 'g1', activo: true, enviaA: [], color: COLORES.principal },
       ],
@@ -109,7 +109,7 @@
       monedas: MONEDAS.slice(),
       conceptosFueraCaja: ['Nequi', 'Nequi', 'Nequi', 'Nequi', 'Nequi', 'Fiado', 'Irma', 'Otros', 'Otros'],
       // Casillas fijas extra de "dinero sacado de caja" para un local (se agregan antes de "Otros").
-      conceptosFueraCajaPorLocal: { terminal: ['Pagado en facturas'] },
+      conceptosFueraCajaPorLocal: { terminal: ['Pagado en facturas'], mecato: ['Pagado en facturas'] },
       // Color de fondo de la pestaña del cierre definitivo (cada local tiene el suyo en locales[].color).
       colorCierre: '#eef0f4',
       // Gastos fijos mensuales (para la ganancia). Terminal y Mecato comparten los gastos del Grupo 2.
@@ -140,8 +140,8 @@
     if (local.tipo === 'tienda') {
       return {
         tipo: 'tienda',
-        ventas: [], // { producto, cantidad, valor } — valor es el total de la línea, como se anota en la hoja
-        fueraCaja: [...Array(NEQUI_FIJOS)].map(() => ({ concepto: 'Nequi', valor: null })).concat([{ concepto: 'Fiado', valor: null }, { concepto: 'Irma', valor: null }]),
+        ventas: [], // { producto, valor } — valor: lo registrado en la factura de venta (cantidad: datos viejos)
+        fueraCaja: [...Array(NEQUI_FIJOS)].map(() => ({ concepto: 'Nequi', valor: null })).concat([{ concepto: 'Fiado', valor: null }, { concepto: 'Irma', valor: null }], ((config.conceptosFueraCajaPorLocal || {})[local.id] || []).map((c) => ({ concepto: c, valor: null }))),
         adicionalCaja: [{ concepto: 'Otros', valor: null }],
         arqueo: arqueoVacio(config),
         costos: [],
@@ -171,11 +171,12 @@
   /** Un envío por cada destino configurado. Al local principal se le lleva por defecto todo lo partido. */
   function enviosVacios(config, local) {
     const destinos = Array.isArray(local.enviaA) ? local.enviaA : local.enviaA ? [local.enviaA] : [];
-    return destinos.map((d) => envioVacio(config, d));
+    return destinos.map((d) => envioVacio(config, d, local));
   }
-  function envioVacio(config, destino) {
+  function envioVacio(config, destino, origen) {
     const dl = (config.locales || []).find((l) => l.id === destino);
-    return { destino, todoPartido: !!dl && dl.tipo === 'principal', partido: null, enteros: [], piezas: [], otros: null };
+    // todoSobra: por defecto se lleva toda la sobra a ese local (ej. Terminal → Principal)
+    return { destino, todoPartido: !!dl && dl.tipo === 'principal', todoSobra: !!origen && origen.todaLaSobraA === destino, partido: null, enteros: [], piezas: [], otros: null };
   }
 
   /**

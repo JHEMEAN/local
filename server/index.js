@@ -74,38 +74,10 @@ function leerConfig() {
     c.version = 9;
     guardarConfig(c);
   }
-  if ((c.version || 1) < 15) {
-    // v15: orden de secciones del Terminal Pollo y filas libres en "Partido y adicionales que se llevaron"
-    for (const l of c.locales) {
-      if (l.id === 'terminal' && !l.ordenSecciones) l.ordenSecciones = Plantillas.ORDEN_TERMINAL.slice();
-      if ((l.id === 'mercado' || l.id === 'terminal') && l.adicionalesLibres == null) l.adicionalesLibres = Plantillas.ADICIONALES_LIBRES;
-    }
-    c.version = 15;
-    guardarConfig(c);
-  }
-  if ((c.version || 1) < 14) {
-    // v14: orden de las secciones de la cuenta del Mercado
-    const m = c.locales.find((l) => l.id === 'mercado');
-    if (m && !m.ordenSecciones) m.ordenSecciones = Plantillas.ORDEN_MERCADO.slice();
-    c.version = 14;
-    guardarConfig(c);
-  }
-  if ((c.version || 1) < 13) {
-    // v13: gastos fijos mensuales por defecto de cada local
-    if (!c.gastosPorDefecto) c.gastosPorDefecto = Plantillas.gastosPorDefecto();
-    c.version = 13;
-    guardarConfig(c);
-  }
-  if ((c.version || 1) < 12) {
-    // v12: bagre compra 10.000 y venta 12.000; cabezas de pescado compra 4.500 y venta 8.000 (en todos los locales)
-    for (const pr of Object.values(c.precios || {})) {
-      for (const x of [...(pr.adicionales || []), ...(pr.partido || [])]) {
-        const k = String(x.nombre || '').toLowerCase();
-        if (k.startsWith('bagre')) { x.compra = 10000; x.precio = 12000; }
-        else if (k.startsWith('cabeza')) { x.compra = 4500; x.precio = 8000; }
-      }
-    }
-    c.version = 12;
+  if ((c.version || 1) < 10) {
+    // v10: "Pagado en facturas" como casilla fija de dinero sacado de caja en Terminal Pollo
+    c.conceptosFueraCajaPorLocal = c.conceptosFueraCajaPorLocal || { terminal: ['Pagado en facturas'] };
+    c.version = 10;
     guardarConfig(c);
   }
   if ((c.version || 1) < 11) {
@@ -125,10 +97,67 @@ function leerConfig() {
     c.version = 11;
     guardarConfig(c);
   }
-  if ((c.version || 1) < 10) {
-    // v10: "Pagado en facturas" como casilla fija de dinero sacado de caja en Terminal Pollo
-    c.conceptosFueraCajaPorLocal = c.conceptosFueraCajaPorLocal || { terminal: ['Pagado en facturas'] };
-    c.version = 10;
+  if ((c.version || 1) < 12) {
+    // v12: bagre compra 10.000 y venta 12.000; cabezas de pescado compra 4.500 y venta 8.000 (en todos los locales)
+    for (const pr of Object.values(c.precios || {})) {
+      for (const x of [...(pr.adicionales || []), ...(pr.partido || [])]) {
+        const k = String(x.nombre || '').toLowerCase();
+        if (k.startsWith('bagre')) { x.compra = 10000; x.precio = 12000; }
+        else if (k.startsWith('cabeza')) { x.compra = 4500; x.precio = 8000; }
+      }
+    }
+    c.version = 12;
+    guardarConfig(c);
+  }
+  if ((c.version || 1) < 13) {
+    // v13: gastos fijos mensuales por defecto de cada local
+    if (!c.gastosPorDefecto) c.gastosPorDefecto = Plantillas.gastosPorDefecto();
+    c.version = 13;
+    guardarConfig(c);
+  }
+  if ((c.version || 1) < 14) {
+    // v14: orden de las secciones de la cuenta del Mercado
+    const m = c.locales.find((l) => l.id === 'mercado');
+    if (m && !m.ordenSecciones) m.ordenSecciones = Plantillas.ORDEN_MERCADO.slice();
+    c.version = 14;
+    guardarConfig(c);
+  }
+  if ((c.version || 1) < 15) {
+    // v15: orden de secciones del Terminal Pollo y filas libres en "Partido y adicionales que se llevaron"
+    for (const l of c.locales) {
+      if (l.id === 'terminal' && !l.ordenSecciones) l.ordenSecciones = Plantillas.ORDEN_TERMINAL.slice();
+      if ((l.id === 'mercado' || l.id === 'terminal') && l.adicionalesLibres == null) l.adicionalesLibres = Plantillas.ADICIONALES_LIBRES;
+    }
+    c.version = 15;
+    guardarConfig(c);
+  }
+  if ((c.version || 1) < 16) {
+    // v16: el Terminal Pollo lleva por defecto toda la sobra al Local Principal; "Pagado en facturas" también en Mecato.
+    for (const l of c.locales) if (l.id === 'terminal' && l.todaLaSobraA === undefined) l.todaLaSobraA = 'principal';
+    const porLocal = c.conceptosFueraCajaPorLocal || (c.conceptosFueraCajaPorLocal = {});
+    if (c.locales.some((l) => l.id === 'mecato')) {
+      porLocal.mecato = porLocal.mecato || [];
+      if (!porLocal.mecato.some((x) => /factura/i.test(x))) porLocal.mecato.push('Pagado en facturas');
+    }
+    // Hasta v15 las migraciones 10 a 15 corrían en orden inverso: si se saltó una versión, algunas no se aplicaron.
+    // Se reparan solo si la configuración sigue con los valores viejos (no se pisa lo que el usuario cambió).
+    const m = c.locales.find((l) => l.id === 'mercado');
+    if (m && !m.ordenSecciones) m.ordenSecciones = Plantillas.ORDEN_MERCADO.slice();
+    for (const pr of Object.values(c.precios || {})) {
+      const lista = pr.partido || [];
+      const i = lista.findIndex((x) => /^pechugas? de 10$/i.test(String(x.nombre || '').trim()));
+      if (i >= 0 && !lista.some((x) => /^pechugas de 1[12]$/i.test(String(x.nombre || '').trim()))) {
+        lista.splice(i, 1,
+          { nombre: 'Pechugas de 11', precio: 11000, compra: null, especial: false, pescado: false, alias: [] },
+          { nombre: 'Pechugas de 12', precio: 12000, compra: null, especial: false, pescado: false, alias: ['pechugas'] });
+      }
+      for (const x of [...(pr.adicionales || []), ...lista]) {
+        const k = String(x.nombre || '').toLowerCase();
+        if (k.startsWith('bagre') && x.compra === 12000 && x.precio === 14000) { x.compra = 10000; x.precio = 12000; }
+        else if (k.startsWith('cabeza') && x.compra === 4000) { x.compra = 4500; x.precio = 8000; }
+      }
+    }
+    c.version = 16;
     guardarConfig(c);
   }
   for (const l of c.locales) if (!Array.isArray(l.enviaA)) l.enviaA = l.enviaA ? [l.enviaA] : [];
@@ -650,8 +679,17 @@ async function iniciar(opciones = {}) {
     const a = Calculos.analizar(cuentasDelPeriodo(desde, hasta, config), config, { pollosPrevios });
     // La ganancia NETA (con gastos fijos) es mensual: en la vista semanal se muestra la ganancia bruta, sin gastos.
     const mensual = req.query.modo !== 'semana';
-    const gastos = gastosDelPeriodo(desde, hasta, config).map((g) => (mensual ? g : { ...g, total: 0, items: [], vacio: false, estimado: false }));
-    res.json({ desde, hasta, mensual, ...Calculos.conGastos(a, gastos) });
+    // Mes sin terminar: se restan los gastos fijos proporcionales a los días registrados de cada local
+    // (con 1 día registrado no tiene sentido restar el arriendo de todo el mes). Con el mes completo, el total.
+    const diasMes = diasDelMes(desde.slice(0, 7));
+    const gastos = gastosDelPeriodo(desde, hasta, config).map((g) => {
+      if (!mensual) return { ...g, total: 0, items: [], vacio: false, estimado: false };
+      const dias = a.porDia.filter((d) => (g.locales || []).some((id) => id in d.porLocal)).length;
+      const parte = Math.min(1, dias / diasMes);
+      return { ...g, totalMes: g.total, dias, diasMes, total: Math.round(g.total * parte), items: g.items.map((it) => ({ ...it, valor: Math.round((it.valor || 0) * parte) })) };
+    });
+    const mesIncompleto = mensual && gastos.some((g) => g.dias < diasMes);
+    res.json({ desde, hasta, mensual, diasMes, mesIncompleto, gastosMes: gastos.reduce((t, g) => t + (g.totalMes || 0), 0), ...Calculos.conGastos(a, gastos) });
   });
 
   // gastos fijos mensuales por unidad (Principal, Mercado, Grupo 2)

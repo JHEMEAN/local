@@ -52,7 +52,7 @@ Volumen esperado: ~2 hojas por día (~60/mes).
   1. **Mercado**.
   2. **Terminal**: **Terminal Pollo** + **Terminal Mecato** (tienda; lista de ventas, temporal hasta la facturación electrónica).
   3. **Principal**: **Local Principal** (se llena a mano, normalmente sin foto).
-- **Envíos entre locales**: Mercado → Principal y Mercado → Terminal (todos los días; a veces pollo entero); Terminal → Principal. Suelen venir en los apuntes de la hoja. Cada local tiene `enviaA: [ids]`; lo enviado sale de la sobra y el destino lo recibe automáticamente en "Llegó de otros locales". Al Principal se le lleva por defecto todo lo partido.
+- **Envíos entre locales**: Mercado → Principal y Mercado → Terminal (todos los días; a veces pollo entero); Terminal → Principal (v16: por defecto TODA la sobra del Terminal va al Principal: `locales[].todaLaSobraA`, envío con `todoSobra`; si se escribe algo en el envío, se usa lo escrito; las cuentas guardadas antes no cambian). Suelen venir en los apuntes de la hoja. Cada local tiene `enviaA: [ids]`; lo enviado sale de la sobra y el destino lo recibe automáticamente en "Llegó de otros locales". Al Principal se le lleva por defecto todo lo partido.
 - Totales de efectivo y gastos fijos se agrupan por grupo.
 - Precio promedio por defecto: 23.600 (configurable por local).
 
@@ -100,6 +100,10 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - Ganancia NETA solo mensual (vista Mes): ventas − costo del pollo (vendidos × 20.000) − costo del pescado − otros costos − gastos fijos del mes. Principal = pollo + pescado; Terminal = pollo + mecato (mostrados por separado). La vista Semana muestra ganancia BRUTA (sin gastos, no prorratea).
 - Gastos MENSUALES por unidad: Local Principal, Mercado y Grupo 2 (Terminal + Mecato comparten). Base: Arriendo, Servicios públicos, Empleados; se pueden agregar más (`config.unidadesGasto`, `config.conceptosGasto`, tabla `gastos`).
 - Un mes sin gastos guardados usa los del último mes registrado (marcado "mes anterior").
+- Mes sin terminar (v0.14): se restan los gastos fijos proporcionales a los días registrados de cada unidad (días/días del mes); con el mes completo, el total. Antes, con 1 día registrado, restaba todo el mes.
+- Costo del pollo (v0.14): lo partido/piezas que un local envía a otro lleva su costo al que lo recibe (pollos equivalentes = valor enviado ÷ (precio promedio + cobro por partir)); lo enviado a un local sin cuenta ese día igual se le cuenta.
+- Falta/sobra del análisis y de los grupos: solo días con la caja contada (`calcular().cajaContada`); antes un día sin arqueo contaba como si faltara toda la venta.
+- OJO: las migraciones de configuración deben ir en orden ascendente (hasta v15 las 10–15 estaban al revés y se saltaban; v16 repara lo que quedó con valores viejos).
 - Ganancia = ventas − costos registrados (precio de compra) − gastos fijos. En la vista semanal los gastos se prorratean por días.
 
 ## Estado (v0.1)
@@ -107,7 +111,7 @@ Volumen esperado: ~2 hojas por día (~60/mes).
 - v0.2: prompt y esquema ajustados con 4 fotos reales (transcritas en `test/fotos/*.json`, usadas en las pruebas). Aún sin probar contra la API real (falta clave).
 - Cómo escriben las hojas: "4p25" = 4 pollos de 25.000; "Corte" = pollos partidos ("a lo largo" = 0,5, lo suma el código); "Debe X" = fiado; "Paga X de ayer" = abono (dinero adicional); "piernas" = medios pernil de 10 (alias). Las hojas son talonarios/papeles sueltos; una cuenta puede venir en varias fotos.
 - Varias fotos del mismo local y día se SUMAN; una misma foto no se aplica dos veces (`datos.escaneos`).
-- Mecato es tipo "tienda": lista de ventas (producto, cantidad, valor total de la línea) + caja.
+- Mecato es tipo "tienda": lista de ventas (producto + "cantidad registrada en factura de venta", en pesos = campo `valor`) + caja. Tiene "Pagado en facturas" en dinero sacado de caja (v16).
 - Local Principal normalmente se llena a mano (no hay foto).
 - No se aceptan valores negativos, salvo en conceptos de deuda o préstamo.
 - Electron no se probó en el entorno de desarrollo (sin binario); el servidor + interfaz sí (Playwright).

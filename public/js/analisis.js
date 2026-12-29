@@ -47,10 +47,10 @@ export async function mostrar(v, app) {
     a.dias === 0 ? el('div.vacio', icono('grafica'), el('p', 'No hay cuentas guardadas en este período.'), el('p.ayuda', 'Guarda las cuentas diarias y aquí verás el análisis.')) : [
       el('div.kpis',
         kpi('Ventas', pesos(a.venta), cambio(a.venta, ant.venta)),
-        kpi(a.mensual ? 'Ganancia neta del mes' : 'Ganancia bruta (sin gastos fijos)', pesos(a.ganancia), !a.mensual ? 'La ganancia neta se calcula por mes (vista Mes)' : a.gastosFaltantes ? 'Faltan gastos del mes por registrar' : !a.costoCubierto ? 'Parcial: falta el costo de algún pescado' : 'Ventas − costo del pollo − pescado − gastos del mes', a.gastosFaltantes || !a.costoCubierto),
+        kpi(a.mensual ? 'Ganancia neta del mes' : 'Ganancia bruta (sin gastos fijos)', pesos(a.ganancia), !a.mensual ? 'La ganancia neta se calcula por mes (vista Mes)' : a.gastosFaltantes ? 'Faltan gastos del mes por registrar' : !a.costoCubierto ? 'Parcial: falta el costo de algún pescado' : a.mesIncompleto ? `Mes sin terminar: gastos fijos por los días registrados (${pesos(a.gastos || 0)} de ${pesos(a.gastosMes || 0)} del mes)` : 'Ventas − costo del pollo − pescado − gastos del mes', a.gastosFaltantes || !a.costoCubierto),
         kpi('Ganancia del pescado', pesos(a.pescado ? a.pescado.ganancia : 0), a.pescado && a.pescado.venta ? `Venta de pescado ${pesos(a.pescado.venta)} − costo ${pesos(a.pescado.costo || 0)}` : 'Sin movimiento de pescado', false),
         kpi('Ahorro separado', pesos(a.ahorro ? a.ahorro.total : 0), a.ahorro && a.ahorro.dias.length ? `${a.ahorro.dias.length} cierre(s) · sigue siendo ganancia` : 'Sin cierres en el período'),
-        kpi('Falta / sobra en caja', pesosSigno(a.faltaSobra), a.faltaSobra < 0 ? 'Faltante acumulado' : 'Sobrante acumulado', a.faltaSobra < 0),
+        kpi('Falta / sobra en caja', pesosSigno(a.faltaSobra), (a.faltaSobra < 0 ? 'Faltante acumulado' : 'Sobrante acumulado') + ' · solo días con la caja contada' + (a.sinCaja ? ` · ${a.sinCaja} cuenta(s) sin contar la caja no cuentan` : ''), a.faltaSobra < 0),
         kpi('Pollos vendidos', numero(a.pollosVendidos || 0), `Costo ${pesos(a.costoPollos || 0)} · ${numero(a.pollosEntregados)} entregados · ${numero(a.pollosPartidos)} partidos`),
         kpi('Fiados', pesos(a.fiados), `Nequi: ${pesos(a.nequi)}`),
         kpi('Días registrados', String(a.dias), a.incompletos ? `${a.incompletos} cuenta(s) con datos faltantes` : 'Todas completas', a.incompletos > 0)),
@@ -70,7 +70,7 @@ export async function mostrar(v, app) {
         tabla(['Concepto', 'Valor', 'Locales'], a.gastosPorConcepto.map((g) => [g.concepto, pesos(g.valor), g.unidades.join(', ')]), ['Total', pesos(a.gastos || 0), ''])) : null,
       a.pescado && a.pescado.tipos.length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Pescado'), el('span.ayuda', 'Parte del Local Principal, con su ganancia aparte')), tablaPescado(a.pescado)) : null,
       a.ahorro && a.ahorro.dias.length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Ahorro'), el('span.ayuda', 'Se separa del cierre definitivo de cada día; no se resta de la ganancia')), tablaAhorro(a.ahorro)) : null,
-      (a.productosTienda || []).length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Productos vendidos en la tienda'), el('span.ayuda', 'Mecato · según las líneas de la hoja')), tablaTienda(a)) : null,
+      (a.productosTienda || []).length ? el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Productos vendidos en la tienda'), el('span.ayuda', 'Mecato · según lo registrado en las facturas de venta')), tablaTienda(a)) : null,
       el('div.tarjeta', el('div.tarjeta-cab', el('h2', 'Detalle por día')), tablaDias(a, app)),
     ]));
 }
@@ -86,12 +86,12 @@ function tarjetaGanancia(a, r, recargar) {
     if (u.ventaMecato) partes.push(`mecato ${pesos(u.ventaMecato)}`);
     return el('span', { title: partes.join(' + ') }, el('strong', pesos(u.venta)), partes.length > 1 ? el('span.desglose-venta', partes.join(' + ')) : null);
   };
-  const etiquetaGastos = (u) => el('span', pesos(u.total), u.vacio ? el('span.chip.chip-amarillo', 'sin gastos') : u.porDefecto ? el('span.chip', { title: 'Valores por defecto de Configuración' }, 'por defecto') : u.estimado ? el('span.chip', { title: 'Se usaron los gastos del último mes registrado' }, 'mes anterior') : null);
+  const etiquetaGastos = (u) => el('span', pesos(u.total), u.diasMes && u.dias < u.diasMes ? el('span.desglose-venta', `${u.dias} de ${u.diasMes} días · mes: ${pesos(u.totalMes)}`) : null, u.vacio ? el('span.chip.chip-amarillo', 'sin gastos') : u.porDefecto ? el('span.chip', { title: 'Valores por defecto de Configuración' }, 'por defecto') : u.estimado ? el('span.chip', { title: 'Se usaron los gastos del último mes registrado' }, 'mes anterior') : null);
   const cab = a.mensual
-    ? ['Local', 'Ventas', 'Costo pollo', 'Costo pescado', 'Otros costos', 'Gastos fijos del mes', 'Ganancia neta']
+    ? ['Local', 'Ventas', 'Costo pollo', 'Costo pescado', 'Otros costos', a.mesIncompleto ? 'Gastos fijos (días registrados)' : 'Gastos fijos del mes', 'Ganancia neta']
     : ['Local', 'Ventas', 'Costo pollo', 'Costo pescado', 'Otros costos', 'Ganancia bruta'];
   const filas = lista.map((u) => [
-    u.nombre, ventas(u), pesos(u.costoPollo), pesos(u.costoPescado), pesos(u.costoOtros),
+    u.nombre, ventas(u), el('span', pesos(u.costoPollo), u.pollosVendidos ? el('span.desglose-venta', `${numero(u.pollosVendidos)} pollos × costo`) : null), pesos(u.costoPescado), pesos(u.costoOtros),
     ...(a.mensual ? [etiquetaGastos(u)] : []),
     el('strong.' + (u.ganancia < 0 ? 'neg' : 'pos'), pesosSigno(a.mensual ? u.ganancia : u.gananciaBruta)),
   ]);
@@ -101,8 +101,9 @@ function tarjetaGanancia(a, r, recargar) {
     el('div.tarjeta-cab',
       el('div', el('h2', a.mensual ? 'Ganancia neta por local (mes)' : 'Ganancia bruta por local (semana)'),
         el('span.ayuda', a.mensual
-          ? 'Ventas − costo del pollo (vendidos × costo por pollo) − costo del pescado − otros costos − gastos fijos del mes. Principal: pollo + pescado. Terminal: pollo + mecato.'
-          : 'Sin gastos fijos: la ganancia neta se calcula por mes. Cambia a "Mes" para verla.')),
+          ? 'Ventas − costo del pollo − costo del pescado − otros costos − gastos fijos del mes. Principal: pollo + pescado. Terminal: pollo + mecato.'
+          : 'Sin gastos fijos: la ganancia neta se calcula por mes. Cambia a "Mes" para verla.'),
+        el('p.ayuda', 'Costo del pollo = pollos vendidos × costo por pollo. Lo partido que se envía a otro local lleva su costo a ese local (pollos equivalentes = valor enviado ÷ (precio promedio + cobro por partir)), porque allá se vende.')),
       el('button.btn', { type: 'button', onclick: () => editarGastos(mes, recargar) }, icono('lapiz'), `Gastos de ${nombreMes(mes)}`)),
     tabla(cab, filas, pie));
 }
@@ -219,7 +220,7 @@ function tabla(cabeceras, filas, pie) {
 function tablaLocales(a) {
   const ls = a.porLocal.filter((l) => l.dias > 0);
   return tabla(['Local', 'Ventas', 'Falta/sobra', 'Pollos', 'Fiados', 'Efectivo', 'Días'],
-    ls.map((l) => [l.nombre, l.tipo === 'arqueo' ? '—' : pesos(l.venta), l.tipo === 'arqueo' ? '—' : el('span.' + (l.faltaSobra < 0 ? 'neg' : 'pos'), pesosSigno(l.faltaSobra)), l.tipo === 'arqueo' ? '—' : numero(l.pollosEntregados), pesos(l.fiados), pesos(l.efectivo), l.incompletos ? el('span', `${l.dias} `, el('span.chip.chip-amarillo', `${l.incompletos} incompl.`)) : String(l.dias)]),
+    ls.map((l) => [l.nombre, l.tipo === 'arqueo' ? '—' : pesos(l.venta), l.tipo === 'arqueo' ? '—' : el('span', el('span.' + (l.faltaSobra < 0 ? 'neg' : 'pos'), pesosSigno(l.faltaSobra)), l.sinCaja ? el('span.chip.chip-amarillo', { title: 'Días sin contar la caja: no se suman en falta/sobra' }, `${l.sinCaja} sin contar`) : null), l.tipo === 'arqueo' ? '—' : numero(l.pollosEntregados), pesos(l.fiados), pesos(l.efectivo), l.incompletos ? el('span', `${l.dias} `, el('span.chip.chip-amarillo', `${l.incompletos} incompl.`)) : String(l.dias)]),
     ['Total', pesos(a.venta), pesosSigno(a.faltaSobra), numero(a.pollosEntregados), pesos(a.fiados), pesos(a.efectivo), '']);
 }
 function tablaGrupos(a) {
@@ -255,7 +256,7 @@ function tablaAhorro(ah) {
 }
 function tablaTienda(a) {
   const total = a.productosTienda.reduce((s, p) => s + p.valor, 0);
-  return tabla(['Producto', 'Cantidad', 'Valor', '% de la tienda'],
+  return tabla(['Producto', 'Veces', 'Valor', '% de la tienda'],
     a.productosTienda.map((p) => [p.nombre, numero(p.cantidad), pesos(p.valor), (total ? ((p.valor / total) * 100).toLocaleString('es-CO', { maximumFractionDigits: 1 }) : 0) + '%']),
     ['Total', '', pesos(total), '100%']);
 }

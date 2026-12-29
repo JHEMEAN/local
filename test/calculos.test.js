@@ -198,9 +198,12 @@ test('Ganancia por local resta los gastos fijos (Grupo 2 compartido)', () => {
   ]);
   const g2 = g.gananciaPorUnidad.find((u) => u.unidad === 'g2');
   assert.strictEqual(g2.venta, 83000 + 97400);
-  // costo del pollo: vendidos × 20.000 (Terminal: 8 entregados − 2 que sobraron = 6; Mercado: 10)
-  assert.strictEqual(g2.costo, 6 * 20000);
-  assert.strictEqual(g2.ganancia, 83000 + 97400 - 6 * 20000 - 50000);
+  // costo del pollo: vendidos × 20.000. Terminal: 8 entregados − 2 que sobraron = 6, menos lo partido que
+  // se lleva al Principal (toda la sobra, por defecto) en pollos equivalentes; Mercado: 10.
+  const rt = C.calcular(cuentas[1].datos);
+  const vendidosT = Math.round((6 - rt.sobraPartido / (23600 + 4000)) * 10) / 10;
+  assert.strictEqual(g2.costo, vendidosT * 20000);
+  assert.strictEqual(g2.ganancia, 83000 + 97400 - vendidosT * 20000 - 50000);
   assert.strictEqual(g.gananciaPorUnidad.find((u) => u.unidad === 'mercado').ganancia, 230000 - 10 * 20000 - 100000);
   assert.strictEqual(g.ganancia, a.venta - a.costo - 150000);
 });
@@ -488,4 +491,51 @@ test('Ganancia neta mensual: Principal suma pollo + pescado, Terminal suma pollo
   assert.strictEqual(T.ventaPollo, 96000);
   assert.strictEqual(T.ventaMecato, 5000);
   assert.strictEqual(T.ganancia, 96000 + 5000 - 4 * 20000 - 1350000);
+});
+
+test('Terminal Pollo: por defecto toda la sobra va al Local Principal, con su costo', () => {
+  const t = P.cuentaVacia(config, local('terminal'));
+  fila(t.entregados.filas, 23000).cantidad = 10;
+  fila(t.sobraEnteros.filas, 23000).cantidad = 2;
+  prod(t.sobraPartido, 'Alas').cantidad = 10; // 30.000 de partido
+  const r = C.calcular(t);
+  const e = r.envios.find((x) => x.destino === 'principal');
+  assert.strictEqual(e.valor, 2 * 23000 + 30000);
+  assert.strictEqual(e.pollos, 2);
+  assert.strictEqual(r.sobraManana, 0);
+  assert.strictEqual(C.enviadoA(t, 'principal'), 76000);
+  // si se escribe algo en el envío, manda lo escrito
+  const t2 = JSON.parse(JSON.stringify(t));
+  t2.envios[0].partido = 10000;
+  assert.strictEqual(C.enviadoA(t2, 'principal'), 10000);
+  // los costos: el Terminal no paga lo partido que vende el Principal
+  const p = P.cuentaVacia(config, local('principal'));
+  const v = C.pollosVendidosPorLocal([{ local: 'terminal', fecha: '2026-12-01', datos: t }, { local: 'principal', fecha: '2026-12-01', datos: p }], {}, ['terminal'], config.precios);
+  const eq = Math.round((30000 / 27600) * 10) / 10;
+  assert.strictEqual(v.terminal, Math.round((8 - 30000 / 27600) * 10) / 10);
+  assert.strictEqual(v.principal, Math.round((2 + 30000 / 27600) * 10) / 10); // los 2 enteros + el partido
+  assert.ok(Math.abs(v.terminal + v.principal - 10) < 0.11 && eq > 1);
+});
+
+test('Falta/sobra del análisis solo cuenta los días con la caja contada', () => {
+  const c1 = P.cuentaVacia(config, local('mercado'));
+  fila(c1.entregados.filas, 23000).cantidad = 10; // venta 230.000, sin contar la caja
+  const c2 = JSON.parse(JSON.stringify(c1));
+  c2.arqueo.totalDirecto = 220000; // faltan 10.000
+  assert.strictEqual(C.calcular(c1).cajaContada, false);
+  const a = C.analizar([{ local: 'mercado', fecha: '2026-12-01', datos: c1 }, { local: 'mercado', fecha: '2026-12-02', datos: c2 }], config);
+  assert.strictEqual(a.faltaSobra, -10000);
+  assert.strictEqual(a.sinCaja, 1);
+  assert.strictEqual(a.venta, 460000);
+});
+
+test('Mecato: casilla de "Pagado en facturas" en dinero sacado de caja', () => {
+  const m = P.cuentaVacia(config, local('mecato'));
+  assert.ok(m.fueraCaja.some((x) => x.concepto === 'Pagado en facturas'));
+  m.ventas.push({ producto: 'Gaseosa', valor: 50000 });
+  m.fueraCaja.find((x) => x.concepto === 'Pagado en facturas').valor = 20000;
+  const r = C.calcular(m);
+  assert.strictEqual(r.venta, 50000);
+  assert.strictEqual(r.debeHaber, 30000);
+  assert.strictEqual(C.tipoCaja('Pagado en facturas'), 'facturas');
 });

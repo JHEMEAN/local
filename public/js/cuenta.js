@@ -181,10 +181,15 @@ export function crearEditor(o) {
   function bloqueEnvio(e, i) {
     const base = `envios.${i}`;
     e.enteros = e.enteros || []; e.piezas = e.piezas || [];
+    const todaSobra = !!e.todoSobra;
     return el('div.sub-bloque.envio',
       el('div.envio-cab', el('h4', 'Para ', nombreLocal(e.destino)), total(`envios.${i}.valor`)),
+      el('label.toda-sobra',
+        el('input', { type: 'checkbox', checked: todaSobra, onchange: (ev) => { e.todoSobra = ev.target.checked; redibujar(); cambio(); } }),
+        el('span', 'Se lleva toda la sobra (pollos enteros y partido)'),
+        todaSobra ? el('span.ayuda', ' · si escribes valores abajo, se usa lo escrito') : null),
       el('div.par',
-        el('label', el('span.etq', 'Partido ($)'), casilla(`${base}.partido`, 'pesos', { etiqueta: `Partido para ${nombreLocal(e.destino)}`, placeholder: e.todoPartido ? 'Todo lo partido' : '$ 0' })),
+        el('label', el('span.etq', 'Partido ($)'), casilla(`${base}.partido`, 'pesos', { etiqueta: `Partido para ${nombreLocal(e.destino)}`, placeholder: todaSobra ? 'Toda la sobra' : e.todoPartido ? 'Todo lo partido' : '$ 0' })),
         el('label', el('span.etq', 'Otro valor ($)'), casilla(`${base}.otros`, 'pesos', { etiqueta: `Otro valor para ${nombreLocal(e.destino)}`, placeholder: 'Opcional' }))),
       e.enteros.length ? el('div.tabla.t-precio',
         el('div.fila.cab', el('span', 'Pollo de'), el('span', 'Cantidad'), el('span.der', 'Total')),
@@ -231,16 +236,15 @@ export function crearEditor(o) {
     let k = 1;
     if (tipo === 'tienda') {
       const ventas = datos.ventas || (datos.ventas = []);
-      partes.push(conClave('ventas', seccion(k++, 'Ventas del día', 'Cada línea de la hoja: producto, cantidad (si la anotan) y valor total de la línea.', 'venta',
+      partes.push(conClave('ventas', seccion(k++, 'Ventas del día', 'Cada producto con la cantidad registrada en la factura de venta.', 'venta',
         el('div.tabla.t-venta',
-          el('div.fila.cab', el('span', 'Producto'), el('span', 'Cant.'), el('span', 'Valor'), el('span')),
+          el('div.fila.cab', el('span', 'Producto'), el('span', 'Cantidad registrada en factura de venta'), el('span')),
           ventas.map((v, i) => el('div.fila',
             casilla(`ventas.${i}.producto`, 'texto', { etiqueta: 'Producto', placeholder: 'Producto' }),
-            casilla(`ventas.${i}.cantidad`, 'cant', { etiqueta: `Cantidad de ${v.producto || 'producto'}` }),
-            casilla(`ventas.${i}.valor`, 'pesos', { etiqueta: `Valor de ${v.producto || 'producto'}` }),
+            casilla(`ventas.${i}.valor`, 'pesos', { etiqueta: `Cantidad registrada en factura de venta de ${v.producto || 'producto'}` }),
             el('button.btn-icono', { type: 'button', 'aria-label': 'Quitar', title: 'Quitar', onclick: () => { ventas.splice(i, 1); redibujar(); cambio(); } }, icono('basura')))),
-          ventas.length ? filaTotal('ventas', 'valor', 'productos', 1, 1) : null,
-          el('button.btn.btn-texto', { type: 'button', onclick: () => { ventas.push({ producto: '', cantidad: null, valor: null }); redibujar(`ventas.${ventas.length - 1}.producto`); } }, icono('mas'), 'Agregar venta')))));
+          ventas.length ? el('div.fila.pie', el('span.etq-total', 'Total'), el('span.total-fila.suma-valor', { dataset: { sumaValor: 'ventas', precio: 'valor' } }, ''), el('span')) : null,
+          el('button.btn.btn-texto', { type: 'button', onclick: () => { ventas.push({ producto: '', valor: null }); redibujar(`ventas.${ventas.length - 1}.producto`); } }, icono('mas'), 'Agregar venta')))));
       partes.push(conClave('fueraCaja', seccion(k++, 'Ventas que no están en caja', 'Nequi, fiados y otros.', 'fueraCaja',
         tablaConceptos('fueraCaja', datos.fueraCaja || (datos.fueraCaja = []), 'Agregar otro'),
         el('div.sub-bloque',
@@ -430,7 +434,9 @@ export function crearEditor(o) {
     }
     (datos.envios || []).forEach((e, i) => {
       const ph = o.form.querySelector(`input.c[data-ruta="envios.${i}.partido"]`);
-      if (ph && e.todoPartido) ph.placeholder = `Todo lo partido: ${pesos(r.sobraPartido)}`;
+      const calc = (r.envios || [])[i];
+      if (ph && calc && calc.todaLaSobra) ph.placeholder = `Toda la sobra: ${pesos(calc.valor)}`;
+      else if (ph && e.todoPartido) ph.placeholder = `Todo lo partido: ${pesos(r.sobraPartido)}`;
     });
     for (const k of $$('[data-kilos]', o.form)) {
       const f = r.pescado && r.pescado.facturas[Number(k.dataset.kilos)];
